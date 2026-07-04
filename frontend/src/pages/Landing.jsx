@@ -4,21 +4,21 @@ import { ShieldCheck, HeartPulse, MapPin, Baby, User2, Users2, ArrowRight, Check
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { HeroIllustration, ChildClipart, WomanClipart, AgedClipart, RingClipart } from "@/components/Illustrations";
+import { HeroIllustration, RingClipart } from "@/components/Illustrations";
 import Logo from "@/components/Logo";
 
 const PERSONAS = [
-  { code: "child", title: "Child", tag: "For growing kids", Icon: Baby, Art: ChildClipart, bullets: [
+  { code: "child", title: "Child", tag: "For growing kids", Icon: Baby, img: "/personas/child.png", bullets: [
     "Geofencing with adjustable radius",
     "Water immersion alerts",
     "Live location for parents",
   ] },
-  { code: "woman", title: "Woman", tag: "Emergency ready, always", Icon: User2, Art: WomanClipart, bullets: [
+  { code: "woman", title: "Woman", tag: "Emergency ready, always", Icon: User2, img: "/personas/woman.png", bullets: [
     "One-tap panic + live location",
     "Vehicle number verification",
     "Silent shadow-contact alerts",
   ] },
-  { code: "aged", title: "Aged", tag: "Health guardian for seniors", Icon: Users2, Art: AgedClipart, bullets: [
+  { code: "aged", title: "Aged", tag: "Health guardian for seniors", Icon: Users2, img: "/personas/aged.png", bullets: [
     "Fall detection & auto-alert",
     "24/7 vitals monitoring",
     "Chronic condition overlays",
@@ -106,14 +106,14 @@ export default function Landing() {
         </div>
 
         <div className="mt-10 grid md:grid-cols-3 gap-6">
-          {PERSONAS.map(({ code, title, tag, Icon, Art, bullets }) => (
+          {PERSONAS.map(({ code, title, tag, Icon, img, bullets }) => (
             <div
               key={code}
               data-testid={`persona-card-${code}`}
               className="group rounded-2xl border border-slate-200 bg-white overflow-hidden hover:-translate-y-1 hover:shadow-lg transition-all"
             >
-              <div className="relative h-44 overflow-hidden">
-                <Art className="w-full h-full" />
+              <div className="relative h-56 overflow-hidden bg-slate-100">
+                <img src={img} alt={title} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                 <div className="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-xs font-semibold text-slate-800 border border-slate-200 flex items-center gap-1.5">
                   <Icon className="h-3.5 w-3.5 text-blue-600" /> {title}
                 </div>

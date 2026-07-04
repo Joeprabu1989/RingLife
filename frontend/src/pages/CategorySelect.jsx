@@ -7,10 +7,9 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/api";
 import { useAuth } from "@/auth";
 import { cn } from "@/lib/utils";
-import { ChildClipart, WomanClipart, AgedClipart } from "@/components/Illustrations";
 
 const ICONS = { child: Baby, woman: User2, aged: Users2 };
-const ARTS = { child: ChildClipart, woman: WomanClipart, aged: AgedClipart };
+const IMGS = { child: "/personas/child.png", woman: "/personas/woman.png", aged: "/personas/aged.png" };
 
 export default function CategorySelect() {
   const navigate = useNavigate();
@@ -53,7 +52,7 @@ export default function CategorySelect() {
         <div className="mt-10 grid md:grid-cols-3 gap-6">
           {cats.map((c) => {
             const Icon = ICONS[c.code] || Users2;
-            const Art = ARTS[c.code];
+            const img = IMGS[c.code];
             const active = selected === c.code;
             return (
               <button
@@ -66,8 +65,8 @@ export default function CategorySelect() {
                   active ? "border-blue-500 ring-2 ring-blue-500/20 shadow-lg" : "border-slate-200"
                 )}
               >
-                <div className="relative h-40 overflow-hidden">
-                  {Art && <Art className="w-full h-full" />}
+                <div className="relative h-48 overflow-hidden bg-slate-100">
+                  {img && <img src={img} alt={c.name} loading="lazy" className="w-full h-full object-cover" />}
                   <div className="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-xs font-semibold text-slate-800 border border-slate-200 flex items-center gap-1.5">
                     <Icon className="h-3.5 w-3.5 text-blue-600" /> {c.name}
                   </div>

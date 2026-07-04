@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RingClipart } from "@/components/Illustrations";
+import Logo from "@/components/Logo";
+import { LOGO_URL } from "@/assets";
 import { api } from "@/api";
 
 const RING_RE = /^RL-\d{6}$/;
@@ -61,8 +62,21 @@ export default function ActivateRing() {
     <div className="min-h-screen bg-slate-50">
       <Header />
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-10 md:py-16 grid lg:grid-cols-2 gap-10 items-center">
-        <div className="rounded-3xl overflow-hidden border border-slate-200 bg-white p-4">
-          <RingClipart className="w-full h-72 md:h-96" />
+        <div className="rounded-3xl overflow-hidden border border-slate-200 bg-gradient-to-br from-blue-50 via-white to-emerald-50 p-6 flex flex-col items-center justify-center min-h-[360px]">
+          <img
+            src={LOGO_URL}
+            alt="RingLife logo"
+            className="w-56 h-56 md:w-72 md:h-72 object-contain drop-shadow-xl"
+            data-testid="activate-hero-logo"
+          />
+          <div className="mt-4 text-center">
+            <div className="text-2xl font-extrabold tracking-tight text-slate-900" style={{ fontFamily: "Manrope" }}>
+              RingLife
+            </div>
+            <div className="text-xs uppercase tracking-[0.2em] font-semibold text-blue-700 mt-1" style={{ fontFamily: "Manrope" }}>
+              With you, Always
+            </div>
+          </div>
         </div>
 
         <div>
