@@ -20,6 +20,7 @@ import Account from "@/pages/Account";
 import Subscription from "@/pages/Subscription";
 import Shadows from "@/pages/Shadows";
 import AuthCallback from "@/pages/AuthCallback";
+import InstallPrompt from "@/components/InstallPrompt";
 
 const Protected = ({ children }) => {
   const { user, loading } = useAuth();
@@ -100,6 +101,7 @@ export default function App() {
       <BrowserRouter>
         <AuthProvider>
           <AppRouter />
+          <InstallPrompt />
           <Toaster position="top-right" richColors />
         </AuthProvider>
       </BrowserRouter>

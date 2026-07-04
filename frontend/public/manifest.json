@@ -1,0 +1,27 @@
+{
+  "short_name": "RingLife",
+  "name": "RingLife — Smart Ring Health & Safety",
+  "description": "Live health vitals, geofencing, panic and fall alerts for children, women and elders. With you, Always.",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F172A",
+  "theme_color": "#2563EB",
+  "categories": ["health", "medical", "lifestyle"],
+  "screenshots": []
+}
