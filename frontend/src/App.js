@@ -20,6 +20,7 @@ import Account from "@/pages/Account";
 import Subscription from "@/pages/Subscription";
 import Shadows from "@/pages/Shadows";
 import AuthCallback from "@/pages/AuthCallback";
+import AdminRings from "@/pages/AdminRings";
 import InstallPrompt from "@/components/InstallPrompt";
 
 const Protected = ({ children }) => {
@@ -64,6 +65,7 @@ function AppRouter() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
+      <Route path="/admin" element={<AdminRings />} />
       <Route path="/activate" element={<ActivateRing />} />
       <Route path="/verify" element={<OtpVerify />} />
       <Route path="/create-account" element={<CreateAccount />} />
