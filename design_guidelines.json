@@ -1,0 +1,109 @@
+{
+  "theme": "Light",
+  "archetype": "1 (Organic & Earthy / Trustworthy Medical)",
+  "design_principles": [
+    "Prioritize scan-speed: critical vitals must be immediately readable without clicks.",
+    "Accessible by default: exceptionally high contrast, large typography (min 16px body), and large touch targets (min 48px height) for elderly users.",
+    "Calm and Reassuring: use a quiet palette of soft blues, greens, and warm neutrals so the app feels trustworthy, not alarming.",
+    "Progressive Disclosure: don't overwhelm users in onboarding or settings. Reveal complex medical threshold settings only when requested."
+  ],
+  "colors": {
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "primary": "#2563EB",
+    "primary_hover": "#1D4ED8",
+    "secondary": "#10B981",
+    "text_main": "#0F172A",
+    "text_muted": "#475569",
+    "border": "#E2E8F0",
+    "status": {
+      "normal": "#10B981",
+      "normal_bg": "#D1FAE5",
+      "normal_text": "#065F46",
+      "warning": "#F59E0B",
+      "warning_bg": "#FEF3C7",
+      "warning_text": "#92400E",
+      "critical": "#EF4444",
+      "critical_bg": "#FEE2E2",
+      "critical_text": "#991B1B"
+    }
+  },
+  "typography": {
+    "heading_font": "Manrope, sans-serif",
+    "body_font": "IBM Plex Sans, sans-serif",
+    "scales": {
+      "h1": "text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900",
+      "h2": "text-2xl md:text-3xl font-bold tracking-tight text-slate-900",
+      "h3": "text-xl md:text-2xl font-semibold text-slate-800",
+      "h4": "text-lg font-semibold text-slate-800",
+      "body": "text-base md:text-lg font-normal text-slate-700 leading-relaxed",
+      "small": "text-sm font-medium text-slate-600 uppercase tracking-widest",
+      "metric_value": "text-4xl md:text-5xl font-bold tracking-tighter"
+    }
+  },
+  "spacing_and_layout": {
+    "container_padding": "px-4 sm:px-6 lg:px-8 py-8 md:py-12",
+    "card_padding": "p-6 md:p-8",
+    "gap_standard": "gap-6",
+    "gap_large": "gap-8 md:gap-12",
+    "border_radius": {
+      "card": "rounded-2xl",
+      "button": "rounded-xl",
+      "pill": "rounded-full"
+    },
+    "grid_strategy": "Control Room Grid for dashboards: dense, data-heavy, but with generous internal card padding. 1 col on mobile, 3-4 cols on desktop."
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-blue-600 text-white hover:bg-blue-700 h-14 px-8 rounded-xl font-semibold transition-colors focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 flex items-center justify-center",
+      "panic": "bg-red-500 text-white hover:bg-red-600 h-20 px-10 rounded-full font-bold text-xl shadow-[0_0_20px_rgba(239,68,68,0.4)] transition-all animate-pulse-slow flex items-center justify-center",
+      "secondary": "bg-white text-slate-700 border-2 border-slate-300 hover:bg-slate-50 h-14 px-8 rounded-xl font-medium transition-colors flex items-center justify-center"
+    },
+    "cards": {
+      "default": "bg-white border border-slate-200 shadow-sm hover:shadow-md transition-shadow rounded-2xl overflow-hidden",
+      "interactive": "bg-white border border-slate-200 shadow-sm hover:-translate-y-1 hover:shadow-lg transition-all rounded-2xl cursor-pointer overflow-hidden"
+    },
+    "status_pills": "inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold border"
+  },
+  "motion_and_interaction": {
+    "hover_states": "All interactive cards lift slightly (-translate-y-1) and gain shadow. Buttons darken on hover.",
+    "transitions": "transition-all duration-200 ease-in-out",
+    "alerts": "Critical alerts use a slow pulse animation to draw attention without causing visual panic."
+  },
+  "accessibility": {
+    "touch_targets": "Minimum 48x48px for all interactive elements to support elderly users.",
+    "contrast": "Ensure all text meets at least 4.5:1 against its background. Use high-contrast status text (e.g., dark red text on light red background).",
+    "data_testid_rule": "All interactive and key informational elements MUST include a data-testid attribute (e.g., data-testid='login-button', data-testid='heart-rate-metric')."
+  },
+  "image_urls": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1514415008039-efa173293080?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzN8MHwxfHNlYXJjaHwxfHxoYXBweSUyMGhlYWx0aHklMjBlbGRlcmx5JTIwY291cGxlfGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85",
+      "description": "Happy elderly couple - use for aged persona onboarding or landing page hero."
+    },
+    "product_ring": {
+      "url": "https://images.unsplash.com/photo-1746280978271-1ef1a2d9447f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODl8MHwxfHNlYXJjaHwzfHxzaWx2ZXIlMjBzbWFydCUyMHJpbmclMjBqZXdlbHJ5fGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85",
+      "description": "Smart ring product image on a clear block - use for onboarding 'Activate Ring' screen."
+    },
+    "child_persona": {
+      "url": "https://images.unsplash.com/photo-1440288736878-766bd5839edb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwyfHxjaGlsZCUyMHBsYXlpbmclMjBvdXRzaWRlJTIwc2FmZXxlbnwwfHx8fDE3ODMxODYwMTR8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Child playing safely - use for child persona selection or dashboard placeholder."
+    },
+    "woman_persona": {
+      "url": "https://images.unsplash.com/photo-1581065178047-8ee15951ede6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjB3b21hbiUyMG91dGRvb3JzJTIwY29uZmlkZW50fGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85",
+      "description": "Professional confident woman - use for woman persona selection or dashboard placeholder."
+    }
+  },
+  "instructions_to_main_agent": [
+    "Use Manrope for headings and IBM Plex Sans for body text.",
+    "Implement the UI using React, Tailwind CSS, and Shadcn UI.",
+    "Use Lucide-react for icons.",
+    "Ensure the dashboards are card-based using the 'Control Room' grid layout but with soft corners (rounded-2xl) and clean 1px borders.",
+    "For the Panic button on the Woman dashboard, use the 'panic' button style defined in components (large, rounded-full, red, pulsing shadow).",
+    "Incorporate the Medical Details threshold configuration inside a settings or onboarding flow, using Shadcn forms and progressive disclosure (e.g., accordions or tabs).",
+    "All vital cards should use the status pill colors to indicate normal (green), warning (amber), or critical (red).",
+    "For document upload and AI summarization, provide a clean drag-and-drop area and a skeleton loader for the summarization state.",
+    "Ensure form fields have very clear labels and large touch areas (h-14 for inputs).",
+    "Do NOT use HTML input date or select, use Shadcn equivalents.",
+    "All interactive elements must include data-testid attributes."
+  ]
+}
