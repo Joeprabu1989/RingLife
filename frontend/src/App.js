@@ -1,56 +1,108 @@
-import { useEffect } from "react";
+import React from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, Outlet } from "react-router-dom";
 import "@/App.css";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import axios from "axios";
-import { HOME } from "@/constants/testIds";
+import { AuthProvider, useAuth } from "@/auth";
+import { Toaster } from "@/components/ui/sonner";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const API = `${BACKEND_URL}/api`;
+import Landing from "@/pages/Landing";
+import ActivateRing from "@/pages/ActivateRing";
+import OtpVerify from "@/pages/OtpVerify";
+import CreateAccount from "@/pages/CreateAccount";
+import Login from "@/pages/Login";
+import Forgot from "@/pages/Forgot";
+import CategorySelect from "@/pages/CategorySelect";
+import PlanSelect from "@/pages/PlanSelect";
+import ProfilePersonal from "@/pages/ProfilePersonal";
+import ProfileMedical from "@/pages/ProfileMedical";
+import Documents from "@/pages/Documents";
+import Dashboard from "@/pages/Dashboard";
+import Account from "@/pages/Account";
+import Subscription from "@/pages/Subscription";
+import Shadows from "@/pages/Shadows";
+import AuthCallback from "@/pages/AuthCallback";
 
-const Home = () => {
-  const helloWorldApi = async () => {
-    try {
-      const response = await axios.get(`${API}/`);
-      console.log(response.data.message);
-    } catch (e) {
-      console.error(e, `errored out requesting / api`);
-    }
-  };
-
-  useEffect(() => {
-    helloWorldApi();
-  }, []);
-
-  return (
-    <div>
-      <header className="App-header">
-        <a
-          data-testid={HOME.emergentLink}
-          className="App-link"
-          href="https://emergent.sh"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <img src="https://avatars.githubusercontent.com/in/1201222?s=120&u=2686cf91179bbafbc7a71bfbc43004cf9ae1acea&v=4" />
-        </a>
-        <p className="mt-5">Building something incredible ~!</p>
-      </header>
-    </div>
-  );
+const Protected = ({ children }) => {
+  const { user, loading } = useAuth();
+  const loc = useLocation();
+  if (loading) return <div className="min-h-screen grid place-items-center text-slate-500">Loading…</div>;
+  if (!user) return <Navigate to="/login" state={{ from: loc.pathname }} replace />;
+  return children;
 };
 
-function App() {
+const OnboardingGate = ({ children }) => {
+  // Route to next required step after login/register
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const loc = useLocation();
+
+  React.useEffect(() => {
+    if (!user) return;
+    // If on dashboard/documents/etc, don't redirect
+    const path = loc.pathname;
+    const nextStep = (() => {
+      if (!user.category) return "/category-select";
+      if (!user.plan) return "/plan-select";
+      return null;
+    })();
+    if (nextStep && !path.startsWith(nextStep)) {
+      // Only auto-redirect from onboarding routes; do not force from arbitrary pages
+      if (["/category-select", "/plan-select"].includes(path) || path === "/dashboard") {
+        if (path !== nextStep) navigate(nextStep, { replace: true });
+      }
+    }
+  }, [user, loc.pathname, navigate]);
+
+  return children;
+};
+
+function AppRouter() {
+  const location = useLocation();
+  if (location.hash?.includes("session_id=")) {
+    return <AuthCallback />;
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<Landing />} />
+      <Route path="/activate" element={<ActivateRing />} />
+      <Route path="/verify" element={<OtpVerify />} />
+      <Route path="/create-account" element={<CreateAccount />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/forgot" element={<Forgot />} />
+
+      <Route
+        element={
+          <Protected>
+            <OnboardingGate>
+              <Outlet />
+            </OnboardingGate>
+          </Protected>
+        }
+      >
+        <Route path="/category-select" element={<CategorySelect />} />
+        <Route path="/plan-select" element={<PlanSelect />} />
+        <Route path="/profile-personal" element={<ProfilePersonal />} />
+        <Route path="/profile-medical" element={<ProfileMedical />} />
+        <Route path="/documents" element={<Documents />} />
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/account" element={<Account />} />
+        <Route path="/subscription" element={<Subscription />} />
+        <Route path="/shadows" element={<Shadows />} />
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+export default function App() {
   return (
     <div className="App">
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />}>
-            <Route index element={<Home />} />
-          </Route>
-        </Routes>
+        <AuthProvider>
+          <AppRouter />
+          <Toaster position="top-right" richColors />
+        </AuthProvider>
       </BrowserRouter>
     </div>
   );
 }
-
-export default App;
