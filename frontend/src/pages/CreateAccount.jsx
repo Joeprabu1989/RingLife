@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
@@ -17,12 +17,15 @@ export default function CreateAccount() {
   const [name, setName] = useState("");
   const [availability, setAvailability] = useState(null);
   const [busy, setBusy] = useState(false);
+  const submitted = useRef(false);
 
-  const ringId = sessionStorage.getItem("ringlife_pending_ring");
-  const mobile = sessionStorage.getItem("ringlife_pending_mobile");
-  const email = sessionStorage.getItem("ringlife_pending_email");
+  // Read once — do NOT re-read on re-render (avoids race after sessionStorage.removeItem)
+  const [ringId] = useState(() => sessionStorage.getItem("ringlife_pending_ring"));
+  const [mobile] = useState(() => sessionStorage.getItem("ringlife_pending_mobile"));
+  const [email] = useState(() => sessionStorage.getItem("ringlife_pending_email"));
 
   useEffect(() => {
+    if (submitted.current) return;
     if (!ringId || !mobile || !email) {
       toast.error("Complete ring activation and verification first");
       navigate("/activate");
@@ -45,6 +48,7 @@ export default function CreateAccount() {
     if (password !== confirm) return toast.error("Passwords do not match");
     if (password.length < 6) return toast.error("Password must be at least 6 characters");
     if (!availability?.available) return toast.error("Choose an available User ID");
+    submitted.current = true;
     setBusy(true);
     try {
       await register({ ring_id: ringId, user_id: userId, password, mobile, email, name: name || userId });
