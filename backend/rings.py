@@ -11,7 +11,7 @@ from db import db, utcnow
 
 router = APIRouter(tags=["rings"])
 
-RING_RE = re.compile(r"^RL-[A-Z0-9]{4,6}$")
+RING_RE = re.compile(r"^RL-\d{6}$")
 MOCK_OTP = "123456"
 
 
@@ -30,14 +30,34 @@ class OtpVerifyIn(BaseModel):
     code: str
 
 
+@router.get("/rings/{ring_id}/status")
+async def ring_status(ring_id: str):
+    """Look up a ring's activation state directly from the DB (used by the
+    activation UI to give live feedback before submitting)."""
+    ring_id = ring_id.strip().upper()
+    if not RING_RE.match(ring_id):
+        return {"ring_id": ring_id, "exists": False, "valid_format": False}
+    ring = await db.released_ring_ids.find_one({"ring_id": ring_id}, {"_id": 0})
+    if not ring:
+        return {"ring_id": ring_id, "exists": False, "valid_format": True}
+    return {
+        "ring_id": ring_id,
+        "exists": True,
+        "valid_format": True,
+        "status": ring.get("status", "NEW"),
+        "already_bound": bool(ring.get("bound_user_id")),
+        "released_at": ring.get("released_at"),
+    }
+
+
 @router.post("/rings/activate")
 async def activate_ring(payload: RingActivateIn):
     ring_id = payload.ring_id.strip().upper()
     if not RING_RE.match(ring_id):
-        raise HTTPException(400, "Invalid Ring ID format. Expected RL-XXXX.")
+        raise HTTPException(400, "Invalid Ring ID format. Expected RL-NNNNNN (6 digits).")
     ring = await db.released_ring_ids.find_one({"ring_id": ring_id}, {"_id": 0})
     if not ring:
-        raise HTTPException(404, "Ring ID not found in released list")
+        raise HTTPException(404, "Ring ID not found. Please check the code printed on your ring's case.")
     if ring.get("bound_user_id"):
         raise HTTPException(409, "Ring already activated by another account")
     # Move to PENDING (in-flight onboarding)

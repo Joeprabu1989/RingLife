@@ -1,36 +1,32 @@
-"""Seed released_ring_ids and demo threshold defaults if empty."""
+"""Seed released_ring_ids with numeric RL-NNNNNN IDs if empty."""
 from __future__ import annotations
 
 import logging
-import string
 import random
 
 from db import db, utcnow
 
 logger = logging.getLogger(__name__)
 
-SEED_RINGS = [
-    "RL-DEMO1", "RL-DEMO2", "RL-DEMO3", "RL-DEMO4",
-    "RL-CHILD", "RL-WOMAN", "RL-AGED1",
-    "RL-A1B2C", "RL-Z9Y8X", "RL-K12M3",
-]
-
 
 def _random_ring() -> str:
-    chars = string.ascii_uppercase + string.digits
-    return "RL-" + "".join(random.choice(chars) for _ in range(5))
+    return f"RL-{random.randint(100000, 999999)}"
 
 
 async def seed():
     count = await db.released_ring_ids.count_documents({})
-    if count >= 10:
+    if count >= 25:
         return
     now = utcnow().isoformat()
-    all_ids = set(SEED_RINGS)
-    while len(all_ids) < 20:
-        all_ids.add(_random_ring())
+    ids = set()
+    # A few known demo IDs (still numeric, easy to remember for QA)
+    for demo in ("RL-100001", "RL-100002", "RL-100003", "RL-100004", "RL-100005"):
+        ids.add(demo)
+    while len(ids) < 25:
+        ids.add(_random_ring())
+
     docs = []
-    for rid in all_ids:
+    for rid in ids:
         if await db.released_ring_ids.find_one({"ring_id": rid}, {"_id": 0}):
             continue
         docs.append(

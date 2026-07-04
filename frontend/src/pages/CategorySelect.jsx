@@ -7,13 +7,10 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/api";
 import { useAuth } from "@/auth";
 import { cn } from "@/lib/utils";
+import { ChildClipart, WomanClipart, AgedClipart } from "@/components/Illustrations";
 
 const ICONS = { child: Baby, woman: User2, aged: Users2 };
-const IMGS = {
-  child: "https://images.unsplash.com/photo-1440288736878-766bd5839edb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwyfHxjaGlsZCUyMHBsYXlpbmclMjBvdXRzaWRlJTIwc2FmZXxlbnwwfHx8fDE3ODMxODYwMTR8MA&ixlib=rb-4.1.0&q=85",
-  woman: "https://images.unsplash.com/photo-1581065178047-8ee15951ede6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjB3b21hbiUyMG91dGRvb3JzJTIwY29uZmlkZW50fGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85",
-  aged: "https://images.unsplash.com/photo-1514415008039-efa173293080?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzN8MHwxfHNlYXJjaHwxfHxoYXBweSUyMGhlYWx0aHklMjBlbGRlcmx5JTIwY291cGxlfGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85",
-};
+const ARTS = { child: ChildClipart, woman: WomanClipart, aged: AgedClipart };
 
 export default function CategorySelect() {
   const navigate = useNavigate();
@@ -56,6 +53,7 @@ export default function CategorySelect() {
         <div className="mt-10 grid md:grid-cols-3 gap-6">
           {cats.map((c) => {
             const Icon = ICONS[c.code] || Users2;
+            const Art = ARTS[c.code];
             const active = selected === c.code;
             return (
               <button
@@ -69,7 +67,7 @@ export default function CategorySelect() {
                 )}
               >
                 <div className="relative h-40 overflow-hidden">
-                  <img src={IMGS[c.code]} alt={c.name} className="w-full h-full object-cover" />
+                  {Art && <Art className="w-full h-full" />}
                   <div className="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-xs font-semibold text-slate-800 border border-slate-200 flex items-center gap-1.5">
                     <Icon className="h-3.5 w-3.5 text-blue-600" /> {c.name}
                   </div>

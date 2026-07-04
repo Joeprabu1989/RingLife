@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import VitalCard from "@/components/VitalCard";
+import VitalsHistory from "@/components/VitalsHistory";
 import ChildDashboard from "@/components/dashboards/ChildDashboard";
 import WomanDashboard from "@/components/dashboards/WomanDashboard";
 import AgedDashboard from "@/components/dashboards/AgedDashboard";
@@ -94,6 +95,7 @@ export default function Dashboard() {
         <Tabs defaultValue="vitals" className="mt-8">
           <TabsList className="rounded-full p-1 bg-slate-100">
             <TabsTrigger value="vitals" className="rounded-full px-5 h-9" data-testid="dashboard-tab-vitals">Vitals</TabsTrigger>
+            <TabsTrigger value="history" className="rounded-full px-5 h-9" data-testid="dashboard-tab-history">History</TabsTrigger>
             <TabsTrigger value="category" className="rounded-full px-5 h-9" data-testid="dashboard-tab-category">
               {cat ? cat[0].toUpperCase() + cat.slice(1) : "Category"} features
             </TabsTrigger>
@@ -124,6 +126,10 @@ export default function Dashboard() {
                 No readings yet. Tap "Simulate reading" to populate demo data from the ring feed.
               </div>
             )}
+          </TabsContent>
+
+          <TabsContent value="history" className="mt-6">
+            <VitalsHistory />
           </TabsContent>
 
           <TabsContent value="category" className="mt-6">

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Activity, Bell, ChevronDown, LogOut, Menu, ShieldAlert, User, CreditCard, FileText, Users } from "lucide-react";
+import { Bell, ChevronDown, LogOut, User, CreditCard, FileText, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/auth";
+import Logo from "@/components/Logo";
 
 export default function Header({ compact = false }) {
   const { user, logout } = useAuth();
@@ -22,18 +23,8 @@ export default function Header({ compact = false }) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8 h-16">
-        <Link to={user ? "/dashboard" : "/"} className="flex items-center gap-2" data-testid="brand-link">
-          <div className="grid place-items-center h-9 w-9 rounded-full ring-glow border border-slate-200">
-            <Activity className="h-4 w-4 text-blue-600" />
-          </div>
-          <div className="leading-tight">
-            <div className="font-extrabold tracking-tight text-slate-900" style={{ fontFamily: "Manrope" }}>
-              RingLife
-            </div>
-            {!compact && (
-              <div className="text-[10px] uppercase tracking-widest text-slate-500">Smart Ring Health</div>
-            )}
-          </div>
+        <Link to={user ? "/dashboard" : "/"} data-testid="brand-link">
+          <Logo size={40} showText={!compact} />
         </Link>
 
         {user ? (

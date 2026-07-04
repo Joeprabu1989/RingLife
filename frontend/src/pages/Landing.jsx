@@ -1,33 +1,28 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Activity, ShieldCheck, HeartPulse, MapPin, Baby, User2, Users2, ArrowRight, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, HeartPulse, MapPin, Baby, User2, Users2, ArrowRight, CheckCircle2 } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-
-const HERO_IMG = "https://images.unsplash.com/photo-1514415008039-efa173293080?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzN8MHwxfHNlYXJjaHwxfHxoYXBweSUyMGhlYWx0aHklMjBlbGRlcmx5JTIwY291cGxlfGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85";
-const RING_IMG = "https://images.unsplash.com/photo-1746280978271-1ef1a2d9447f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODl8MHwxfHNlYXJjaHwzfHxzaWx2ZXIlMjBzbWFydCUyMHJpbmclMjBqZXdlbHJ5fGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85";
-const CHILD_IMG = "https://images.unsplash.com/photo-1440288736878-766bd5839edb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwyfHxjaGlsZCUyMHBsYXlpbmclMjBvdXRzaWRlJTIwc2FmZXxlbnwwfHx8fDE3ODMxODYwMTR8MA&ixlib=rb-4.1.0&q=85";
-const WOMAN_IMG = "https://images.unsplash.com/photo-1581065178047-8ee15951ede6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjB3b21hbiUyMG91dGRvb3JzJTIwY29uZmlkZW50fGVufDB8fHx8MTc4MzE4NjAxNHww&ixlib=rb-4.1.0&q=85";
-
-const persona = (title, tag, Icon, img, bullets, testId) => ({ title, tag, Icon, img, bullets, testId });
+import { HeroIllustration, ChildClipart, WomanClipart, AgedClipart, RingClipart } from "@/components/Illustrations";
+import Logo from "@/components/Logo";
 
 const PERSONAS = [
-  persona("Child", "For growing kids", Baby, CHILD_IMG, [
+  { code: "child", title: "Child", tag: "For growing kids", Icon: Baby, Art: ChildClipart, bullets: [
     "Geofencing with adjustable radius",
     "Water immersion alerts",
     "Live location for parents",
-  ], "persona-card-child"),
-  persona("Woman", "Emergency ready, always", User2, WOMAN_IMG, [
+  ] },
+  { code: "woman", title: "Woman", tag: "Emergency ready, always", Icon: User2, Art: WomanClipart, bullets: [
     "One-tap panic + live location",
     "Vehicle number verification",
     "Silent shadow-contact alerts",
-  ], "persona-card-woman"),
-  persona("Aged", "Health guardian for seniors", Users2, HERO_IMG, [
+  ] },
+  { code: "aged", title: "Aged", tag: "Health guardian for seniors", Icon: Users2, Art: AgedClipart, bullets: [
     "Fall detection & auto-alert",
     "24/7 vitals monitoring",
     "Chronic condition overlays",
-  ], "persona-card-aged"),
+  ] },
 ];
 
 export default function Landing() {
@@ -85,18 +80,14 @@ export default function Landing() {
           </div>
 
           <div className="lg:col-span-5">
-            <div className="relative rounded-3xl overflow-hidden border border-slate-200 shadow-lg bg-white">
-              <img src={HERO_IMG} alt="Happy elderly couple" className="w-full h-[420px] object-cover" />
-              <div className="absolute bottom-4 left-4 right-4 rounded-2xl bg-white/95 backdrop-blur border border-slate-200 p-4">
-                <div className="flex items-center gap-3">
-                  <div className="grid place-items-center h-12 w-12 rounded-full ring-glow border border-slate-200">
-                    <Activity className="h-5 w-5 text-blue-600" />
-                  </div>
-                  <div>
-                    <div className="text-sm text-slate-500 uppercase tracking-widest">Live now</div>
-                    <div className="text-base font-semibold text-slate-900">
-                      HR 78 bpm · SpO₂ 97% · All normal
-                    </div>
+            <div className="relative rounded-3xl overflow-hidden border border-slate-200 shadow-lg bg-white p-4">
+              <HeroIllustration className="w-full h-[360px]" />
+              <div className="mt-2 rounded-2xl bg-slate-50 border border-slate-200 p-4 flex items-center gap-3">
+                <Logo size={44} showText={false} />
+                <div className="min-w-0">
+                  <div className="text-xs text-slate-500 uppercase tracking-widest">Live now</div>
+                  <div className="text-base font-semibold text-slate-900 truncate">
+                    HR 78 bpm · SpO₂ 97% · All normal
                   </div>
                 </div>
               </div>
@@ -115,14 +106,14 @@ export default function Landing() {
         </div>
 
         <div className="mt-10 grid md:grid-cols-3 gap-6">
-          {PERSONAS.map(({ title, tag, Icon, img, bullets, testId }) => (
+          {PERSONAS.map(({ code, title, tag, Icon, Art, bullets }) => (
             <div
-              key={title}
-              data-testid={testId}
+              key={code}
+              data-testid={`persona-card-${code}`}
               className="group rounded-2xl border border-slate-200 bg-white overflow-hidden hover:-translate-y-1 hover:shadow-lg transition-all"
             >
               <div className="relative h-44 overflow-hidden">
-                <img src={img} alt={title} className="h-full w-full object-cover group-hover:scale-105 transition-transform" />
+                <Art className="w-full h-full" />
                 <div className="absolute top-3 left-3 rounded-full bg-white/90 backdrop-blur px-3 py-1 text-xs font-semibold text-slate-800 border border-slate-200 flex items-center gap-1.5">
                   <Icon className="h-3.5 w-3.5 text-blue-600" /> {title}
                 </div>
@@ -146,8 +137,8 @@ export default function Landing() {
       {/* Ring block */}
       <section className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-16">
         <div className="grid lg:grid-cols-2 gap-10 items-center rounded-3xl border border-slate-200 bg-white p-6 md:p-12">
-          <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
-            <img src={RING_IMG} alt="Smart ring" className="w-full h-80 object-cover" />
+          <div className="rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 p-4">
+            <RingClipart className="w-full h-72" />
           </div>
           <div>
             <div className="text-sm font-semibold uppercase tracking-widest text-blue-700">The ring</div>
