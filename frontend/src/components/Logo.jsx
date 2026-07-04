@@ -19,20 +19,14 @@ export default function Logo({
   const dark = variant === "dark";
   return (
     <div className={cn("flex items-center gap-2.5", className)}>
-      <div
-        className={cn(
-          "relative grid place-items-center overflow-hidden rounded-2xl shadow-sm",
-          dark ? "bg-slate-900 ring-1 ring-slate-800" : "bg-slate-900 ring-1 ring-slate-200"
-        )}
+      {/* The logo PNG has a transparent background — no wrapper, no frame. */}
+      <img
+        src={LOGO_URL}
+        alt="RingLife logo"
+        draggable={false}
         style={{ height: size, width: size }}
-      >
-        <img
-          src={LOGO_URL}
-          alt="RingLife logo"
-          className="h-full w-full object-cover scale-125"
-          draggable={false}
-        />
-      </div>
+        className="object-contain shrink-0"
+      />
       {showText && (
         <div className="leading-tight">
           <div
