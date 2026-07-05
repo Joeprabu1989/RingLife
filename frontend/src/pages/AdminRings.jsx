@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
-  Copy, Layers, Loader2, LogOut, Lock, Pencil, Plus, Search, Shield, Store, Trash2,
+  Copy, Layers, Loader2, LogOut, Lock, Pencil, Plus, RefreshCw, Search, Shield, Store, Trash2,
   Users, Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -257,25 +257,49 @@ function AdminBody({ token, onLogout }) {
                             className="h-8 w-8 p-0 text-slate-500 hover:text-blue-700"
                             onClick={() => setEditing(r)}
                             data-testid={`admin-edit-${r.ring_id}`}
+                            title="Edit dealer info"
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
+                          {r.bound_user_id && (
+                            <Button
+                              variant="ghost" size="sm"
+                              className="h-8 w-8 p-0 text-slate-500 hover:text-amber-700"
+                              onClick={async () => {
+                                if (!confirm(`Reset ${r.ring_id}?\n\nThis will DELETE the bound user (${r.user_email || r.bound_user_id}) and ALL their data (vitals, documents, alerts). The ring itself stays and returns to NEW so it can be re-activated.`)) return;
+                                try {
+                                  const { data } = await authApi.post(`/admin/rings/${r.ring_id}/reset`);
+                                  toast.success(`Reset — removed ${data.removed_user || "user"}`);
+                                  load();
+                                } catch (e) {
+                                  toast.error(e?.response?.data?.detail || "Reset failed");
+                                }
+                              }}
+                              data-testid={`admin-reset-${r.ring_id}`}
+                              title="Unbind ring & delete user"
+                            >
+                              <RefreshCw className="h-4 w-4" />
+                            </Button>
+                          )}
                           <Button
                             variant="ghost" size="sm"
-                            className="h-8 w-8 p-0 text-slate-500 hover:text-red-600 disabled:opacity-30"
+                            className="h-8 w-8 p-0 text-slate-500 hover:text-red-600"
                             onClick={async () => {
-                              if (!confirm(`Delete ${r.ring_id}?`)) return;
+                              const isBound = !!r.bound_user_id;
+                              const msg = isBound
+                                ? `Force-delete ${r.ring_id}?\n\nThis will remove the ring AND delete the bound user (${r.user_email || r.bound_user_id}) and ALL their data. This cannot be undone.`
+                                : `Delete ${r.ring_id}?`;
+                              if (!confirm(msg)) return;
                               try {
-                                await authApi.delete(`/admin/rings/${r.ring_id}`);
-                                toast.success("Deleted");
+                                await authApi.delete(`/admin/rings/${r.ring_id}`, { params: isBound ? { cascade: true } : {} });
+                                toast.success(isBound ? "Deleted ring + user" : "Deleted");
                                 load();
                               } catch (e) {
                                 toast.error(e?.response?.data?.detail || "Delete failed");
                               }
                             }}
-                            disabled={!!r.bound_user_id}
                             data-testid={`admin-delete-${r.ring_id}`}
-                            title={r.bound_user_id ? "Cannot delete a bound ring" : "Delete"}
+                            title={r.bound_user_id ? "Force delete ring + user" : "Delete ring"}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>

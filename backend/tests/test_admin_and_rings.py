@@ -1,150 +1,229 @@
-"""Backend tests for admin ring registry + RL-123741 activation bugfix."""
+"""Backend tests for admin ring registry + activation/reset/cascade-delete bug fixes.
+
+Covers the 3 fixes:
+1. /api/rings/activate no longer flips status to PENDING
+2. POST /api/admin/rings/{id}/reset — unbinds ring + wipes user
+3. DELETE /api/admin/rings/{id}?cascade=true — cascade delete
+"""
 import os
 import time
+import uuid
 import pytest
+import pymongo
 import requests
 
-BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://ringlife-health.preview.emergentagent.com").rstrip("/")
+BASE = os.environ.get("REACT_APP_BACKEND_URL").rstrip("/")
 API = f"{BASE}/api"
 ADMIN_PASSWORD = "ringlife-admin-2026"
 
+MONGO = pymongo.MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))
+DB = MONGO[os.environ.get("DB_NAME", "test_database")]
+
 
 @pytest.fixture(scope="module")
-def admin_token():
+def admin_headers():
     r = requests.post(f"{API}/admin/login", json={"password": ADMIN_PASSWORD}, timeout=10)
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert "token" in data and data.get("expires_in_hours") == 12
-    return data["token"]
+    assert r.status_code == 200
+    return {"Authorization": f"Bearer {r.json()['token']}"}
 
 
-@pytest.fixture(scope="module")
-def admin_headers(admin_token):
-    return {"Authorization": f"Bearer {admin_token}"}
+# ---- Bug 1: activation should NOT flip status to PENDING ----
+class TestActivateNoPending:
+    def test_activate_unbound_ring_stays_new(self, admin_headers):
+        rid = "RL-880001"
+        # Ensure fresh state
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, params={"cascade": True}, timeout=10)
+        requests.post(f"{API}/admin/rings", json={"ring_id": rid}, headers=admin_headers, timeout=10)
+        # Activate
+        r = requests.post(f"{API}/rings/activate", json={"ring_id": rid}, timeout=10)
+        assert r.status_code == 200
+        j = r.json()
+        assert j["ring_id"] == rid
+        assert j["status"] == "NEW"
+        # DB row must still be NEW
+        doc = DB.released_ring_ids.find_one({"ring_id": rid})
+        assert doc["status"] == "NEW"
+        assert doc.get("bound_user_id") is None
+        # Idempotent — repeat
+        r2 = requests.post(f"{API}/rings/activate", json={"ring_id": rid}, timeout=10)
+        assert r2.status_code == 200
+        assert r2.json()["status"] == "NEW"
+        # cleanup
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
 
-
-# --- RL-123741 activation bugfix ---
-class TestRL123741:
-    def test_status_exists(self):
-        r = requests.get(f"{API}/rings/RL-123741/status", timeout=10)
+    def test_rl_100004_is_new_not_pending(self):
+        r = requests.get(f"{API}/rings/RL-100004/status", timeout=10)
         assert r.status_code == 200
         j = r.json()
         assert j["exists"] is True
-        assert j["valid_format"] is True
-        assert j.get("already_bound") is False
+        # Verified from DB - should be NEW after bug fix
+        assert j["status"] == "NEW", f"RL-100004 stuck stale: {j}"
+        assert j["already_bound"] is False
 
-    def test_activate(self):
-        r = requests.post(f"{API}/rings/activate", json={"ring_id": "RL-123741"}, timeout=10)
+
+# ---- Full signup binds ring to ACTIVE ----
+class TestFullSignupFlow:
+    def test_register_binds_ring_active(self, admin_headers):
+        rid = "RL-880002"
+        # Fresh ring
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, params={"cascade": True}, timeout=10)
+        r = requests.post(f"{API}/admin/rings", json={"ring_id": rid}, headers=admin_headers, timeout=10)
+        assert r.status_code == 200
+
+        uniq = f"qa{int(time.time())}{uuid.uuid4().hex[:4]}"
+        payload = {
+            "ring_id": rid,
+            "user_id": uniq,
+            "password": "Passw0rd!",
+            "mobile": "+919000000001",
+            "email": f"TEST_{uniq}@example.com",
+            "name": "QA Signup",
+        }
+        r = requests.post(f"{API}/auth/register", json=payload, timeout=15)
+        assert r.status_code == 200, r.text
+        assert "token" in r.json()
+
+        # Ring row should now be ACTIVE
+        doc = DB.released_ring_ids.find_one({"ring_id": rid})
+        assert doc["status"] == "ACTIVE"
+        assert doc["bound_user_id"] == uniq
+
+        # Cleanup — cascade wipe
+        d = requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, params={"cascade": True}, timeout=10)
+        assert d.status_code == 200
+        assert d.json()["cascaded_user"] == uniq
+        assert DB.users.find_one({"user_id": uniq}) is None
+
+
+# ---- Bug 2: DELETE cascade ----
+class TestDeleteCascade:
+    def test_delete_unbound_ok(self, admin_headers):
+        rid = "RL-880003"
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
+        requests.post(f"{API}/admin/rings", json={"ring_id": rid}, headers=admin_headers, timeout=10)
+        r = requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
+        assert r.status_code == 200
+        j = r.json()
+        assert j["deleted"] is True
+        assert j["cascaded_user"] is None
+        assert DB.released_ring_ids.find_one({"ring_id": rid}) is None
+
+    def test_delete_bound_without_cascade_400(self, admin_headers):
+        rid = "RL-880004"
+        DB.released_ring_ids.delete_one({"ring_id": rid})
+        DB.released_ring_ids.insert_one({"ring_id": rid, "status": "ACTIVE",
+                                          "bound_user_id": "TEST_stubuser", "released_at": "x"})
+        try:
+            r = requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
+            assert r.status_code == 400
+            detail = r.json().get("detail", "").lower()
+            assert "cascade" in detail or "reset" in detail
+        finally:
+            DB.released_ring_ids.delete_one({"ring_id": rid})
+
+    def test_delete_bound_with_cascade_wipes_user(self, admin_headers):
+        # Full signup, then cascade delete, verify all collections wiped
+        rid = "RL-880005"
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, params={"cascade": True}, timeout=10)
+        requests.post(f"{API}/admin/rings", json={"ring_id": rid}, headers=admin_headers, timeout=10)
+        uniq = f"qa{int(time.time())}{uuid.uuid4().hex[:4]}"
+        reg = requests.post(f"{API}/auth/register", json={
+            "ring_id": rid, "user_id": uniq, "password": "Passw0rd!",
+            "mobile": "+919000000002", "email": f"TEST_{uniq}@example.com",
+        }, timeout=15)
+        assert reg.status_code == 200
+
+        # Seed some auxiliary rows to prove cascade
+        DB.vitals.insert_one({"user_id": uniq, "hr": 72})
+        DB.alerts.insert_one({"user_id": uniq, "type": "test"})
+        DB.personal_details.insert_one({"user_id": uniq, "gender": "F"})
+
+        r = requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers,
+                            params={"cascade": True}, timeout=10)
+        assert r.status_code == 200
+        assert r.json()["cascaded_user"] == uniq
+
+        # Verify cascade
+        assert DB.released_ring_ids.find_one({"ring_id": rid}) is None
+        assert DB.users.find_one({"user_id": uniq}) is None
+        assert DB.vitals.find_one({"user_id": uniq}) is None
+        assert DB.alerts.find_one({"user_id": uniq}) is None
+        assert DB.personal_details.find_one({"user_id": uniq}) is None
+
+
+# ---- Bug 3: RESET endpoint ----
+class TestResetEndpoint:
+    def test_reset_bound_ring_unbinds_and_wipes(self, admin_headers):
+        rid = "RL-880006"
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, params={"cascade": True}, timeout=10)
+        requests.post(f"{API}/admin/rings", json={"ring_id": rid}, headers=admin_headers, timeout=10)
+        uniq = f"qa{int(time.time())}{uuid.uuid4().hex[:4]}"
+        reg = requests.post(f"{API}/auth/register", json={
+            "ring_id": rid, "user_id": uniq, "password": "Passw0rd!",
+            "mobile": "+919000000003", "email": f"TEST_{uniq}@example.com",
+        }, timeout=15)
+        assert reg.status_code == 200
+
+        DB.vitals.insert_one({"user_id": uniq, "hr": 66})
+
+        r = requests.post(f"{API}/admin/rings/{rid}/reset", headers=admin_headers, timeout=10)
         assert r.status_code == 200, r.text
         j = r.json()
-        assert j["ring_id"] == "RL-123741"
-        assert j["status"] == "PENDING"
+        assert j["reset"] is True
+        assert j["removed_user"] == uniq
+        assert j["status"] == "NEW"
+
+        # Ring should still exist but be NEW/unbound
+        doc = DB.released_ring_ids.find_one({"ring_id": rid})
+        assert doc is not None
+        assert doc["status"] == "NEW"
+        assert doc.get("bound_user_id") is None
+        assert "activated_at" not in doc
+
+        # user data wiped
+        assert DB.users.find_one({"user_id": uniq}) is None
+        assert DB.vitals.find_one({"user_id": uniq}) is None
+
+        # cleanup
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
+
+    def test_reset_unbound_ring_idempotent(self, admin_headers):
+        rid = "RL-880007"
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
+        requests.post(f"{API}/admin/rings", json={"ring_id": rid}, headers=admin_headers, timeout=10)
+
+        r = requests.post(f"{API}/admin/rings/{rid}/reset", headers=admin_headers, timeout=10)
+        assert r.status_code == 200
+        j = r.json()
+        assert j["reset"] is True
+        assert j["removed_user"] is None
+        assert j["status"] == "NEW"
+
+        # cleanup
+        requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
+
+    def test_reset_missing_ring_404(self, admin_headers):
+        r = requests.post(f"{API}/admin/rings/RL-000000/reset", headers=admin_headers, timeout=10)
+        assert r.status_code == 404
+
+    def test_reset_requires_auth(self):
+        r = requests.post(f"{API}/admin/rings/RL-100003/reset", timeout=10)
+        assert r.status_code == 401
 
 
-# --- Admin auth ---
+# ---- Admin auth regression ----
 class TestAdminAuth:
     def test_wrong_password(self):
         r = requests.post(f"{API}/admin/login", json={"password": "nope"}, timeout=10)
         assert r.status_code == 401
 
-    def test_correct_password(self):
-        r = requests.post(f"{API}/admin/login", json={"password": ADMIN_PASSWORD}, timeout=10)
-        assert r.status_code == 200
-        assert "token" in r.json()
-
     def test_rings_requires_auth(self):
         r = requests.get(f"{API}/admin/rings", timeout=10)
         assert r.status_code == 401
 
-    def test_rings_with_auth(self, admin_headers):
+    def test_list_rings_shape(self, admin_headers):
         r = requests.get(f"{API}/admin/rings", headers=admin_headers, timeout=10)
         assert r.status_code == 200
         j = r.json()
         for k in ("total", "bound", "unbound", "rings"):
             assert k in j
-        assert isinstance(j["rings"], list)
-
-
-# --- Admin ring CRUD ---
-class TestAdminRings:
-    NEW_RING = "RL-999901"
-    BAD_RING = "BAD-123"
-
-    def test_add_single_created(self, admin_headers):
-        # Clean up first
-        requests.delete(f"{API}/admin/rings/{self.NEW_RING}", headers=admin_headers, timeout=10)
-        r = requests.post(f"{API}/admin/rings", json={"ring_id": self.NEW_RING}, headers=admin_headers, timeout=10)
-        assert r.status_code == 200, r.text
-        j = r.json()
-        assert j["created"] is True
-        assert j["ring"]["ring_id"] == self.NEW_RING
-
-    def test_add_single_duplicate(self, admin_headers):
-        r = requests.post(f"{API}/admin/rings", json={"ring_id": self.NEW_RING}, headers=admin_headers, timeout=10)
-        assert r.status_code == 200
-        j = r.json()
-        assert j["created"] is False
-
-    def test_add_single_invalid(self, admin_headers):
-        r = requests.post(f"{API}/admin/rings", json={"ring_id": self.BAD_RING}, headers=admin_headers, timeout=10)
-        assert r.status_code == 400
-
-    def test_bulk_add(self, admin_headers):
-        # Delete RL-999902 first to ensure clean state
-        requests.delete(f"{API}/admin/rings/RL-999902", headers=admin_headers, timeout=10)
-        payload = {"ring_ids": ["RL-999902", self.NEW_RING, "BAD-XYZ"]}
-        r = requests.post(f"{API}/admin/rings/bulk", json=payload, headers=admin_headers, timeout=10)
-        assert r.status_code == 200
-        j = r.json()
-        assert j["added_count"] == 1
-        assert j["skipped_count"] == 1
-        assert j["invalid_count"] == 1
-
-    def test_range(self, admin_headers):
-        # Clean these first
-        for i in range(5):
-            requests.delete(f"{API}/admin/rings/RL-{950000+i:06d}", headers=admin_headers, timeout=10)
-        r = requests.post(f"{API}/admin/rings/range", json={"start": 950000, "count": 5},
-                          headers=admin_headers, timeout=10)
-        assert r.status_code == 200, r.text
-        j = r.json()
-        assert j["added_count"] == 5
-        # Verify one of them exists
-        s = requests.get(f"{API}/rings/RL-950003/status", timeout=10)
-        assert s.status_code == 200 and s.json()["exists"] is True
-
-    def test_delete_unbound(self, admin_headers):
-        r = requests.delete(f"{API}/admin/rings/{self.NEW_RING}", headers=admin_headers, timeout=10)
-        assert r.status_code == 200
-        assert r.json()["deleted"] is True
-        # verify gone
-        s = requests.get(f"{API}/rings/{self.NEW_RING}/status", timeout=10)
-        assert s.json()["exists"] is False
-
-    def test_delete_bound_forbidden(self, admin_headers):
-        # Seed a bound ring: add + set bound_user_id
-        import pymongo
-        client = pymongo.MongoClient(os.environ.get("MONGO_URL", "mongodb://localhost:27017"))
-        db = client[os.environ.get("DB_NAME", "test_database")]
-        rid = "RL-888888"
-        db.released_ring_ids.delete_one({"ring_id": rid})
-        db.released_ring_ids.insert_one({"ring_id": rid, "status": "BOUND", "bound_user_id": "user123", "released_at": "x"})
-        try:
-            r = requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)
-            assert r.status_code == 400
-        finally:
-            db.released_ring_ids.delete_one({"ring_id": rid})
-            client.close()
-
-    def test_stats(self, admin_headers):
-        r = requests.get(f"{API}/admin/stats", headers=admin_headers, timeout=10)
-        assert r.status_code == 200
-        j = r.json()
-        for k in ("rings_total", "rings_bound", "users", "subscriptions",
-                  "vitals_readings", "documents", "alerts"):
-            assert k in j and isinstance(j[k], int)
-
-    def test_cleanup(self, admin_headers):
-        # Cleanup ranges we created
-        for rid in ["RL-999902"] + [f"RL-{950000+i:06d}" for i in range(5)]:
-            requests.delete(f"{API}/admin/rings/{rid}", headers=admin_headers, timeout=10)

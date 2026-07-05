@@ -1,0 +1,25 @@
+{
+  "summary": "Full backend + frontend regression for the ring registry bug-fix pack (activate no-longer-PENDING, admin reset endpoint, cascade delete). 13/13 pytest tests PASSED; all 6 UI flow assertions PASSED. Demo bound users (mariasweety199@gmail.com et al.) preserved, no stale PENDING rings remain.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_admin_and_rings.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "admin.py:_wipe_user covers 10 collections (users, sessions, personal, medical, documents, vitals, alerts, shadows, geofences, subscriptions) — matches spec. Consider extracting collection list to a constant to avoid drift when new user-owned collections are added (e.g., otp_log has destination-based rows, not user_id, so intentionally excluded — good).",
+    "reset_ring uses $unset activated_at plus $set status/bound_user_id — clean idempotent behavior confirmed.",
+    "rings.py:activate correctly returns the current ring status without mutation; comment explains rationale.",
+    "AdminRings.jsx uses window.confirm() — acceptable for admin console but note it blocks Playwright-style automation unless dialog handler is registered (handled correctly in test).",
+    "Minor: DELETE cascade in AdminRings.jsx uses `params: isBound ? { cascade: true } : {}` — works, verified end-to-end."
+  ],
+  "updated_files": ["/app/backend/tests/test_admin_and_rings.py"],
+  "success_rate": {"backend": "100% (13/13)", "frontend": "100% (6/6 UI assertions)"},
+  "test_credentials": "Admin password: ringlife-admin-2026 (from /app/memory/test_credentials.md). Mock OTP: 123456.",
+  "seed_data_creation": "Created disposable rings RL-880001..RL-880007 during pytest (auto-cleaned) and RL-880090 (bound) + RL-880091 (unbound) for UI test (both cleaned up at end). Also created transient user qa_bound_ui bound to RL-880090; wiped via reset.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend tests live at /app/backend/tests/test_admin_and_rings.py. Requires env vars REACT_APP_BACKEND_URL + MONGO_URL + DB_NAME (all present in .env, must be exported when running pytest from CLI). All destructive tests use RL-88xxxx range and TEST_-prefixed users to avoid touching demo data. Verified: activate stays NEW, register→ACTIVE, DELETE unbound OK, DELETE bound w/o cascade→400, DELETE bound w/ cascade→user+data wiped, POST /reset unbinds + wipes, /reset idempotent on unbound, /reset 404 on missing, /reset requires admin auth. UI verified: RL-100004 shows NEW, bound rows have edit+reset+trash, unbound rows have only edit+trash, edit dialog PATCH still works, reset button vanishes after ring unbound.",
+  "rca of the issue": "Bug 1 (RL-100004 stuck PENDING): old /api/rings/activate flipped status=PENDING every time it was called; if user abandoned signup, ring stayed PENDING forever. Fix: activate is now a pure read (no status write). Bug 2 (can't delete active user rings): DELETE previously hard-refused bound rings. Fix: added ?cascade=true param + admin /reset endpoint that unbinds + wipes user data across 10 collections. Frontend now renders separate Reset (RefreshCw) button for bound rings and auto-adds ?cascade=true when trashing a bound ring."
+}

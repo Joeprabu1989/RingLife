@@ -60,12 +60,11 @@ async def activate_ring(payload: RingActivateIn):
         raise HTTPException(404, "Ring ID not found. Please check the code printed on your ring's case.")
     if ring.get("bound_user_id"):
         raise HTTPException(409, "Ring already activated by another account")
-    # Move to PENDING (in-flight onboarding)
-    await db.released_ring_ids.update_one(
-        {"ring_id": ring_id},
-        {"$set": {"status": "PENDING", "updated_at": utcnow().isoformat()}},
-    )
-    return {"ring_id": ring_id, "status": "PENDING", "released_at": ring.get("released_at")}
+    # NOTE: we intentionally do NOT flip status to PENDING here. Doing so
+    # left stale PENDING rings whenever a user abandoned signup mid-flow.
+    # The ring stays NEW until /auth/register successfully binds it, at
+    # which point it becomes ACTIVE.
+    return {"ring_id": ring_id, "status": ring.get("status", "NEW"), "released_at": ring.get("released_at")}
 
 
 @router.post("/otp/send")

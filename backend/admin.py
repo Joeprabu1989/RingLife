@@ -204,15 +204,65 @@ async def patch_ring(ring_id: str, payload: RingPatch, _admin=Depends(require_ad
 
 
 @router.delete("/rings/{ring_id}")
-async def delete_ring(ring_id: str, _admin=Depends(require_admin)):
+async def delete_ring(ring_id: str, cascade: bool = False, _admin=Depends(require_admin)):
+    """Delete a ring from the registry.
+
+    By default, refuses to delete a ring that is bound to a user (to prevent
+    accidents). Pass `?cascade=true` to force-delete the ring AND wipe the
+    bound user's account plus all their data (vitals, documents, alerts,
+    subscription, medical/personal, shadows, geofence, sessions).
+    """
     rid = ring_id.strip().upper()
     ring = await db.released_ring_ids.find_one({"ring_id": rid}, {"_id": 0})
     if not ring:
         raise HTTPException(404, "Not found")
-    if ring.get("bound_user_id"):
-        raise HTTPException(400, "Cannot delete a ring already bound to a user")
+
+    bound_uid = ring.get("bound_user_id")
+    if bound_uid and not cascade:
+        raise HTTPException(
+            400,
+            "Ring is bound to a user. Pass cascade=true to delete the ring and the user together, "
+            "or reset the ring first to unbind without deleting the user.",
+        )
+
+    if bound_uid:
+        await _wipe_user(bound_uid)
+
     await db.released_ring_ids.delete_one({"ring_id": rid})
-    return {"deleted": True}
+    return {"deleted": True, "cascaded_user": bound_uid}
+
+
+@router.post("/rings/{ring_id}/reset")
+async def reset_ring(ring_id: str, _admin=Depends(require_admin)):
+    """Unbind a ring and (if bound) delete the associated user + all their data.
+    The ring stays in the registry with status NEW so it can be reactivated."""
+    rid = ring_id.strip().upper()
+    ring = await db.released_ring_ids.find_one({"ring_id": rid}, {"_id": 0})
+    if not ring:
+        raise HTTPException(404, "Not found")
+    bound_uid = ring.get("bound_user_id")
+    if bound_uid:
+        await _wipe_user(bound_uid)
+    await db.released_ring_ids.update_one(
+        {"ring_id": rid},
+        {"$set": {"status": "NEW", "bound_user_id": None, "updated_at": utcnow().isoformat()},
+         "$unset": {"activated_at": ""}},
+    )
+    return {"reset": True, "removed_user": bound_uid, "status": "NEW"}
+
+
+async def _wipe_user(user_id: str) -> None:
+    """Delete a user and all their associated data across collections."""
+    await db.users.delete_many({"user_id": user_id})
+    await db.user_sessions.delete_many({"user_id": user_id})
+    await db.personal_details.delete_many({"user_id": user_id})
+    await db.medical_details.delete_many({"user_id": user_id})
+    await db.documents.delete_many({"user_id": user_id})
+    await db.vitals.delete_many({"user_id": user_id})
+    await db.alerts.delete_many({"user_id": user_id})
+    await db.shadows.delete_many({"user_id": user_id})
+    await db.geofences.delete_many({"user_id": user_id})
+    await db.subscriptions.delete_many({"user_id": user_id})
 
 
 @router.get("/stats")
