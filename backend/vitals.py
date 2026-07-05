@@ -137,25 +137,58 @@ async def ingest_vitals(payload: VitalsIn, user=Depends(current_user)):
     if reading.get("water_immersion") and cat == "child":
         await _emit_alert(uid, "water_immersion", "critical", "Water immersion detected", {"gps": reading.get("gps")})
 
-    # Geofence breach (child)
+    # Geofence breach (child) + Travel-route deviation (child)
     if reading.get("gps") and cat == "child":
+        from math import radians, sin, cos, asin, sqrt
+
+        def hav(lat1, lng1, lat2, lng2):
+            R = 6371000
+            lat1, lng1, lat2, lng2 = map(radians, [lat1, lng1, lat2, lng2])
+            dlat = lat2 - lat1
+            dlng = lng2 - lng1
+            a = sin(dlat / 2) ** 2 + cos(lat1) * cos(lat2) * sin(dlng / 2) ** 2
+            return 2 * R * asin(sqrt(a))
+
+        # Geofence
         gf = await db.geofences.find_one({"user_id": uid, "enabled": True}, {"_id": 0})
         if gf:
-            from math import radians, sin, cos, asin, sqrt
-
-            def hav(lat1, lng1, lat2, lng2):
-                R = 6371000
-                lat1, lng1, lat2, lng2 = map(radians, [lat1, lng1, lat2, lng2])
-                dlat = lat2 - lat1
-                dlng = lng2 - lng1
-                a = sin(dlat / 2) ** 2 + cos(lat1) * cos(lat2) * sin(dlng / 2) ** 2
-                return 2 * R * asin(sqrt(a))
-
             dist = hav(gf["center_lat"], gf["center_lng"], reading["gps"]["lat"], reading["gps"]["lng"])
             if dist > gf["radius_m"]:
                 await _emit_alert(uid, "geofence_breach", "warning",
                                   f"Outside safe zone (~{int(dist)}m from {gf.get('label','home')})",
                                   {"distance_m": int(dist), "gps": reading["gps"]})
+
+        # Route deviation: distance from point to line segment (from → to)
+        route = await db.travel_routes.find_one(
+            {"user_id": uid, "is_active": True, "is_deleted": {"$ne": True}}, {"_id": 0}
+        )
+        if route:
+            # Approximate segment distance via equirectangular projection (fine for short trips)
+            import math
+            gps = reading["gps"]
+            def _to_xy(lat, lng, ref_lat):
+                x = math.radians(lng) * math.cos(math.radians(ref_lat)) * 6371000
+                y = math.radians(lat) * 6371000
+                return x, y
+            ref_lat = (route["from_lat"] + route["to_lat"]) / 2
+            ax, ay = _to_xy(route["from_lat"], route["from_lng"], ref_lat)
+            bx, by = _to_xy(route["to_lat"], route["to_lng"], ref_lat)
+            px, py = _to_xy(gps["lat"], gps["lng"], ref_lat)
+            dx, dy = bx - ax, by - ay
+            seg_len2 = dx * dx + dy * dy
+            if seg_len2 <= 1e-6:
+                dist_m = hav(route["from_lat"], route["from_lng"], gps["lat"], gps["lng"])
+            else:
+                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg_len2))
+                cx, cy = ax + t * dx, ay + t * dy
+                dist_m = math.hypot(px - cx, py - cy)
+            corridor = route.get("corridor_m", 200)
+            if dist_m > corridor:
+                await _emit_alert(
+                    uid, "route_deviation", "warning",
+                    f"Off planned route to {route.get('label','trip')} (~{int(dist_m)}m from path)",
+                    {"distance_m": int(dist_m), "gps": gps, "route_id": route["id"], "label": route.get("label")},
+                )
 
     reading.pop("_id", None)
     return {"ingested": True, "status": status}
@@ -179,7 +212,6 @@ async def history(user=Depends(current_user), limit: int = 50):
 @router.post("/vitals/simulate")
 async def simulate(user=Depends(current_user)):
     """Insert one realistic simulated reading for demo."""
-    uid = user["user_id"]
     cat = user.get("category") or "aged"
     # Base normal values, with occasional excursions
     r = random.random()
