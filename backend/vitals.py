@@ -130,12 +130,84 @@ async def ingest_vitals(payload: VitalsIn, user=Depends(current_user)):
                 meta={"metric": metric, "value": reading[metric]},
             )
 
-    # Category-specific alerts
+    # Category-specific alerts + auto-panic for woman
     cat = user.get("category")
     if reading.get("fall_detected") and cat == "aged":
         await _emit_alert(uid, "fall_detected", "critical", "Fall detected — check on user immediately", {"gps": reading.get("gps")})
     if reading.get("water_immersion") and cat == "child":
         await _emit_alert(uid, "water_immersion", "critical", "Water immersion detected", {"gps": reading.get("gps")})
+
+    # ---- Woman auto-panic triggers ----
+    if cat == "woman":
+        from panic import start_panic_session
+
+        gps = reading.get("gps") or {}
+        lat, lng = gps.get("lat"), gps.get("lng")
+
+        # (a) Biometric distress: HR critical + SpO2 critical, or fall_detected
+        critical_bio = (
+            status.get("hr") == "critical" and status.get("spo2") == "critical"
+        ) or reading.get("fall_detected")
+        if critical_bio:
+            await start_panic_session(uid, "auto_bio", lat, lng,
+                                      extra={"reading_status": status})
+
+        # (b) Active travel deviation OR dwell > 5 min at one place
+        route = await db.travel_routes.find_one(
+            {"user_id": uid, "is_active": True, "is_deleted": {"$ne": True}}, {"_id": 0}
+        )
+        if route and lat is not None and lng is not None:
+            from math import radians, sin, cos, asin, sqrt, hypot
+            import math
+
+            def hav(lat1, lng1, lat2, lng2):
+                R = 6371000
+                a1, a2, a3, a4 = map(radians, [lat1, lng1, lat2, lng2])
+                dlat = a3 - a1
+                dlng = a4 - a2
+                a = sin(dlat / 2) ** 2 + cos(a1) * cos(a3) * sin(dlng / 2) ** 2
+                return 2 * R * asin(sqrt(a))
+
+            def to_xy(la, ln, ref):
+                x = math.radians(ln) * math.cos(math.radians(ref)) * 6371000
+                y = math.radians(la) * 6371000
+                return x, y
+
+            ref = (route["from_lat"] + route["to_lat"]) / 2
+            ax, ay = to_xy(route["from_lat"], route["from_lng"], ref)
+            bx, by = to_xy(route["to_lat"], route["to_lng"], ref)
+            px, py = to_xy(lat, lng, ref)
+            dx, dy = bx - ax, by - ay
+            seg2 = dx * dx + dy * dy
+            if seg2 > 1e-6:
+                t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / seg2))
+                cx, cy = ax + t * dx, ay + t * dy
+                dev = hypot(px - cx, py - cy)
+            else:
+                dev = hav(route["from_lat"], route["from_lng"], lat, lng)
+            corridor = route.get("corridor_m", 200)
+            if dev > corridor:
+                await start_panic_session(uid, "auto_deviation", lat, lng,
+                                          extra={"route_id": route["id"], "deviation_m": int(dev)})
+            else:
+                # Dwell check: previous readings in last 5 min all within 25m ?
+                from datetime import datetime, timedelta
+                cutoff = (utcnow() - timedelta(minutes=5)).isoformat()
+                prev = await db.vitals.find(
+                    {"user_id": uid, "created_at": {"$gte": cutoff}, "gps.lat": {"$ne": None}},
+                    {"_id": 0, "gps": 1, "created_at": 1},
+                ).sort("created_at", 1).to_list(60)
+                if len(prev) >= 3:
+                    ok_dwell = all(
+                        hav(lat, lng, p["gps"]["lat"], p["gps"]["lng"]) < 25 for p in prev
+                    )
+                    span_min = (
+                        datetime.fromisoformat(prev[-1]["created_at"]).timestamp()
+                        - datetime.fromisoformat(prev[0]["created_at"]).timestamp()
+                    ) / 60.0
+                    if ok_dwell and span_min >= 5:
+                        await start_panic_session(uid, "auto_dwell", lat, lng,
+                                                  extra={"route_id": route["id"], "dwell_min": round(span_min, 1)})
 
     # Geofence breach (child) + Travel-route deviation (child)
     if reading.get("gps") and cat == "child":

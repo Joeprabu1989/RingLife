@@ -20,6 +20,7 @@ from profile import router as profile_router  # noqa: E402
 from docs import router as docs_router  # noqa: E402
 from vitals import router as vitals_router  # noqa: E402
 from child import router as child_router  # noqa: E402
+from panic import router as panic_router  # noqa: E402
 from admin import router as admin_router  # noqa: E402
 from storage_client import init_storage  # noqa: E402
 from seed import seed  # noqa: E402
@@ -50,6 +51,7 @@ api_router.include_router(profile_router)
 api_router.include_router(docs_router)
 api_router.include_router(vitals_router)
 api_router.include_router(child_router)
+api_router.include_router(panic_router)
 api_router.include_router(admin_router)
 
 app.include_router(api_router)
