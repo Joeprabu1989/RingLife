@@ -1,129 +1,21 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
-import { Battery, BluetoothConnected, BluetoothOff, HeartPulse, Loader2, Radio, RefreshCw, Thermometer, Unplug, Zap } from "lucide-react";
+import { Battery, BluetoothConnected, BluetoothOff, HeartPulse, Loader2, Radio, RefreshCw, Smartphone, Thermometer, Unplug, Zap } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { api } from "@/api";
-
-/** RingLife BLE UUIDs (must match firmware). */
-const RL_SERVICE = "19b10000-e8f2-537e-4f6c-d104768a1214";
-const RL_CHAR    = "19b10001-e8f2-537e-4f6c-d104768a1214";
-
-/** Parse `id=RL-XXXXXX,hr=88,spo2=97,...` into an object of numbers/strings. */
-function parsePayload(str) {
-  const out = {};
-  for (const kv of str.split(",")) {
-    const [k, v] = kv.split("=");
-    if (!k) continue;
-    const n = Number(v);
-    out[k.trim()] = Number.isFinite(n) && v !== "" ? n : v;
-  }
-  return out;
-}
-
-/** Map firmware payload → RingLife /vitals/ingest schema. */
-function toVitals(p, phoneGps) {
-  return {
-    hr: p.hr && p.hr > 0 ? p.hr : null,
-    spo2: p.spo2 && p.spo2 > 0 ? p.spo2 : null,
-    temp: p.temp && p.temp > 20 ? p.temp : null,
-    steps: p.steps ?? null,
-    fall_detected: p.fall === 1,
-    gps: phoneGps || null,
-    device_id: p.id || null,
-  };
-}
+import { useBluetooth } from "@/contexts/BluetoothContext";
 
 export default function PairRing() {
   const navigate = useNavigate();
-  const [supported, setSupported] = useState(true);
-  const [device, setDevice] = useState(null);
-  const [connecting, setConnecting] = useState(false);
-  const [connected, setConnected] = useState(false);
-  const [last, setLast] = useState(null);          // latest parsed packet
-  const [pkts, setPkts] = useState(0);
-  const [lastAgoMs, setLastAgoMs] = useState(0);
-  const [phoneGps, setPhoneGps] = useState(null);
-  const charRef = useRef(null);
-  const lastTsRef = useRef(0);
+  const { supported, connecting, connected, device, last, pkts, lastTsMs, phoneGps, connect, disconnect } = useBluetooth();
+  const [secsAgo, setSecsAgo] = useState(0);
 
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !navigator.bluetooth) setSupported(false);
-  }, []);
-
-  // Phone GPS every 30s while paired
-  useEffect(() => {
-    if (!connected) return;
-    const grab = () => navigator.geolocation?.getCurrentPosition(
-      (p) => setPhoneGps({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy_m: p.coords.accuracy }),
-      () => {}, { enableHighAccuracy: true, timeout: 5000 }
-    );
-    grab();
-    const t = setInterval(grab, 30_000);
-    return () => clearInterval(t);
-  }, [connected]);
-
-  // "last ping X ago" refresher
   useEffect(() => {
     const t = setInterval(() => {
-      if (lastTsRef.current) setLastAgoMs(Date.now() - lastTsRef.current);
+      setSecsAgo(lastTsMs ? Math.floor((Date.now() - lastTsMs) / 1000) : 0);
     }, 500);
     return () => clearInterval(t);
-  }, []);
-
-  const onDisconnected = useCallback(() => {
-    setConnected(false);
-    charRef.current = null;
-    toast.info("Ring disconnected");
-  }, []);
-
-  const handleNotify = useCallback(async (event) => {
-    const dec = new TextDecoder();
-    const raw = dec.decode(event.target.value);
-    if (!raw || raw.startsWith("starting")) return;
-    const parsed = parsePayload(raw);
-    setLast(parsed);
-    lastTsRef.current = Date.now();
-    setPkts((n) => n + 1);
-    // Post to backend — silently drop 401s (user must be logged in)
-    try {
-      await api.post("/vitals/ingest", toVitals(parsed, phoneGps));
-    } catch { /* ignore */ }
-  }, [phoneGps]);
-
-  const pair = async () => {
-    if (!supported) return toast.error("This browser doesn't support Web Bluetooth. Use Chrome on Android or desktop.");
-    setConnecting(true);
-    try {
-      const dev = await navigator.bluetooth.requestDevice({
-        filters: [{ namePrefix: "RL-" }],
-        optionalServices: [RL_SERVICE],
-      });
-      dev.addEventListener("gattserverdisconnected", onDisconnected);
-      setDevice(dev);
-      const server = await dev.gatt.connect();
-      const svc = await server.getPrimaryService(RL_SERVICE);
-      const ch = await svc.getCharacteristic(RL_CHAR);
-      await ch.startNotifications();
-      ch.addEventListener("characteristicvaluechanged", handleNotify);
-      charRef.current = ch;
-      setConnected(true);
-      toast.success(`Paired with ${dev.name || "ring"}`);
-    } catch (e) {
-      toast.error(e?.message || "Pairing cancelled");
-    } finally {
-      setConnecting(false);
-    }
-  };
-
-  const disconnect = async () => {
-    try { device?.gatt?.disconnect(); } catch {}
-    onDisconnected();
-  };
-
-  const secsAgo = Math.floor(lastAgoMs / 1000);
+  }, [lastTsMs]);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -136,18 +28,28 @@ export default function PairRing() {
               Pair your ring
             </h1>
             <p className="mt-2 text-slate-600">
-              Connect the RingLife prototype (name starts with <span className="font-mono font-semibold">RL-</span>) over Bluetooth. Vitals will start streaming into your dashboard every second.
+              Connect the RingLife prototype (name starts with <span className="font-mono font-semibold">RL-</span>) over Bluetooth. Once paired, you can safely go to the dashboard — the connection stays alive across the app.
             </p>
           </div>
           <Button variant="outline" onClick={() => navigate("/dashboard")} className="h-11 rounded-xl border-slate-300" data-testid="pair-back-btn">
-            ← Back to dashboard
+            Go to dashboard →
           </Button>
         </div>
 
-        {/* Support notice */}
+        {/* Mobile / browser support notice */}
         {!supported && (
           <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" data-testid="pair-unsupported">
-            <b>Web Bluetooth not available here.</b> Use <b>Chrome on Android</b> (or desktop Chrome/Edge) — Safari and iOS don't expose Web Bluetooth. When you publish to Play Store via Capacitor, we'll use the native BLE plugin instead.
+            <div className="flex items-start gap-2">
+              <Smartphone className="h-5 w-5 mt-0.5" />
+              <div>
+                <b>Web Bluetooth is not available in this browser.</b>
+                <ul className="mt-2 list-disc pl-5 space-y-1">
+                  <li><b>Android:</b> Open this site in <b>Chrome</b> (works out of the box).</li>
+                  <li><b>iPhone / iPad:</b> Safari does not support Bluetooth. Install the free <b>Bluefy</b> browser from the App Store and open the site there.</li>
+                  <li><b>Desktop:</b> Use <b>Chrome</b> or <b>Edge</b> with a Bluetooth adapter.</li>
+                </ul>
+              </div>
+            </div>
           </div>
         )}
 
@@ -165,7 +67,7 @@ export default function PairRing() {
                 {connected ? (device?.name || "RingLife ring") : "No ring connected"}
               </div>
               {connected && (
-                <div className="text-xs text-slate-500 mt-0.5">
+                <div className="text-xs text-slate-500 mt-0.5" data-testid="pair-stats">
                   {pkts} packets received · last {secsAgo}s ago
                 </div>
               )}
@@ -175,7 +77,7 @@ export default function PairRing() {
                 <Unplug className="h-4 w-4 mr-2" /> Disconnect
               </Button>
             ) : (
-              <Button onClick={pair} disabled={!supported || connecting} className="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 font-semibold" data-testid="pair-connect">
+              <Button onClick={connect} disabled={!supported || connecting} className="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 font-semibold" data-testid="pair-connect">
                 {connecting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Radio className="h-4 w-4 mr-2" />}
                 Scan &amp; pair
               </Button>
@@ -187,8 +89,8 @@ export default function PairRing() {
             <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="pair-live">
               <Metric label="Heart rate" value={last.hr > 0 ? last.hr : "—"} unit="bpm" Icon={HeartPulse} />
               <Metric label="SpO₂" value={last.spo2 > 0 ? last.spo2 : "—"} unit="%" Icon={Zap} />
-              <Metric label="Temp" value={last.temp ? last.temp.toFixed(1) : "—"} unit="°C" Icon={Thermometer} />
-              <Metric label="Motion" value={last.motion?.toFixed(2) ?? "—"} unit="g" Icon={RefreshCw} />
+              <Metric label="Temp" value={last.temp ? Number(last.temp).toFixed(1) : "—"} unit="°C" Icon={Thermometer} />
+              <Metric label="Motion" value={Number.isFinite(last.motion) ? Number(last.motion).toFixed(2) : "—"} unit="g" Icon={RefreshCw} />
               <Metric label="Steps" value={last.steps ?? 0} unit="today" Icon={Zap} />
               <Metric label="Fall" value={last.fall === 1 ? "YES" : "no"} tone={last.fall === 1 ? "danger" : "ok"} />
               <Metric label="Ring ID" value={last.id || "—"} tone="mono" />
@@ -204,7 +106,7 @@ export default function PairRing() {
         </div>
 
         <div className="mt-6 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-          <b>How it works:</b> the ring advertises as <span className="font-mono">RL-XXXXXX</span>. Chrome pops a device picker; pick your ring and vitals stream to your dashboard automatically. Keep this tab open during the demo — closing it stops the sync.
+          <b>How it works:</b> the ring advertises as <span className="font-mono">RL-XXXXXX</span>. Chrome pops a device picker; pick your ring, then head to the dashboard — the app keeps the BLE session alive across pages. Closing the tab or backgrounding the browser will stop the sync.
         </div>
       </div>
     </div>

@@ -42,13 +42,17 @@ A production-grade web app rebuild of a Flutter POC (RingLife). Users onboard a 
 - Simulated vitals feeder + threshold-based alert engine
 - Alerts feed with acknowledge
 - Shadow contacts + Account + Subscription pages
+- **Web Bluetooth ring pairing** (Feb 14, 2026): Global `BluetoothContext` lifts BLE state above router so the ring stays connected while user navigates between Pair Ring page, Dashboard, and other routes. Live vitals stream directly into the dashboard from BLE notifications with a "Live from ring" ribbon.
+- **Client-side threshold + fall detection** (Feb 14, 2026): HR / SpO₂ / body-temp breaches trigger immediate toasts (30 s cooldown per metric). Fall detected either from firmware `fall=1` bit or client-side motion-magnitude threshold (≥2.5 g impact).
+- **Real Google Maps embed** (Feb 14, 2026): `REACT_APP_GOOGLE_MAPS_KEY` wired in; inline `<GoogleMap>` and `<GoogleDirectionsMap>` components using Google Maps Embed API. Child dashboard "Last location" card now shows the live location on an inline map instead of a link-out.
+- **Mobile Bluetooth guidance**: Pair Ring page explains browser support — Chrome on Android (native), Bluefy on iOS (Safari doesn't support Web Bluetooth), Chrome/Edge on desktop.
 
 ## Deferred / Backlog
 
 ### P0 (before "prod")
 - Real Twilio SMS/IVR OTP + shadow-contact dispatch
 - Real Razorpay checkout + webhook signature verification
-- Real Google Maps for pincode → city/state autofill and interactive geofence map
+- Google Maps geofence draw / interactive marker (currently place embed only)
 
 ### P1
 - Streaming Claude responses (SSE) instead of one-shot for doc summary

@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { HeartPulse, Droplets, Gauge, Thermometer, Footprints, Moon, Zap, Bell, RefreshCcw, Loader2 } from "lucide-react";
+import { HeartPulse, Droplets, Gauge, Thermometer, Footprints, Moon, Zap, Bell, RefreshCcw, Loader2, BluetoothConnected, BluetoothOff, Radio } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { useNavigate } from "react-router-dom";
 import VitalCard from "@/components/VitalCard";
 import VitalsHistory from "@/components/VitalsHistory";
 import ChildDashboard from "@/components/dashboards/ChildDashboard";
@@ -12,9 +13,12 @@ import WomanDashboard from "@/components/dashboards/WomanDashboard";
 import AgedDashboard from "@/components/dashboards/AgedDashboard";
 import { api } from "@/api";
 import { useAuth } from "@/auth";
+import { useBluetooth } from "@/contexts/BluetoothContext";
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const ble = useBluetooth();
   const [latest, setLatest] = useState(null);
   const [thresholds, setThresholds] = useState({});
   const [alerts, setAlerts] = useState([]);
@@ -34,9 +38,10 @@ export default function Dashboard() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 5000);
+    // Faster poll when BLE connected so alerts feed refreshes quickly
+    const t = setInterval(load, ble.connected ? 3000 : 5000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, ble.connected]);
 
   const simulate = async () => {
     setBusy(true);
@@ -50,7 +55,23 @@ export default function Dashboard() {
     }
   };
 
-  const s = latest?.status || {};
+  // Merge live BLE reading with backend latest — BLE values (when present) win for instant display
+  const live = ble.connected && ble.last ? {
+    hr: ble.last.hr > 0 ? ble.last.hr : latest?.hr,
+    spo2: ble.last.spo2 > 0 ? ble.last.spo2 : latest?.spo2,
+    temp: ble.last.temp > 20 ? ble.last.temp : latest?.temp,
+    steps: ble.last.steps ?? latest?.steps,
+    bp_sys: latest?.bp_sys,
+    bp_dia: latest?.bp_dia,
+    sleep_hours: latest?.sleep_hours,
+    sugar: latest?.sugar,
+    fall_detected: ble.last.fall === 1 || latest?.fall_detected,
+    gps: ble.phoneGps || latest?.gps,
+    created_at: latest?.created_at,
+    status: latest?.status || {},
+  } : latest;
+
+  const s = live?.status || {};
 
   const range = (m) => {
     const t = thresholds[m];
@@ -75,13 +96,24 @@ export default function Dashboard() {
             <h1 className="mt-2 text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight" style={{ fontFamily: "Manrope" }}>
               Hi {user?.name || user?.user_id}, here's the pulse.
             </h1>
-            {latest && (
+            {live && (
               <div className="mt-1 text-sm text-slate-500">
-                Last reading {new Date(latest.created_at).toLocaleTimeString()}
+                {ble.connected && ble.last
+                  ? <>Live from ring · {ble.pkts} packets · updated moments ago</>
+                  : <>Last reading {live.created_at ? new Date(live.created_at).toLocaleTimeString() : "—"}</>}
               </div>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              onClick={() => navigate("/pair-ring")}
+              className={"h-12 rounded-xl border-slate-300 " + (ble.connected ? "text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100" : "")}
+              data-testid="dashboard-pair-btn"
+            >
+              {ble.connected ? <BluetoothConnected className="h-4 w-4 mr-2" /> : <BluetoothOff className="h-4 w-4 mr-2" />}
+              {ble.connected ? (ble.device?.name || "Ring live") : "Pair ring"}
+            </Button>
             <Button variant="outline" onClick={load} className="h-12 rounded-xl border-slate-300" data-testid="dashboard-refresh-btn">
               <RefreshCcw className="h-4 w-4 mr-2" /> Refresh
             </Button>
@@ -109,21 +141,31 @@ export default function Dashboard() {
           </TabsList>
 
           <TabsContent value="vitals" className="mt-6">
+            {ble.connected && (
+              <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 flex items-center gap-3" data-testid="dashboard-live-ribbon">
+                <div className="grid place-items-center h-9 w-9 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200">
+                  <Radio className="h-4 w-4 animate-pulse" />
+                </div>
+                <div className="text-sm text-emerald-900">
+                  <b>Live from your ring</b> · {ble.device?.name || "RingLife"} · streaming every ~1s
+                </div>
+              </div>
+            )}
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-              <VitalCard label="Heart rate" value={latest?.hr} unit="bpm" status={s.hr} Icon={HeartPulse} range={range("hr")} testId="vital-hr" />
-              <VitalCard label="SpO₂" value={latest?.spo2} unit="%" status={s.spo2} Icon={Droplets} range={range("spo2")} testId="vital-spo2" />
-              <VitalCard label="Blood pressure" value={latest?.bp_sys && latest?.bp_dia ? `${Math.round(latest.bp_sys)}/${Math.round(latest.bp_dia)}` : "—"} unit="mmHg" status={s.bp_sys === "critical" || s.bp_dia === "critical" ? "critical" : (s.bp_sys === "warning" || s.bp_dia === "warning" ? "warning" : s.bp_sys || s.bp_dia || "unknown")} Icon={Gauge} range={`${thresholds.bp_sys?.low || 90}/${thresholds.bp_dia?.low || 60}–${thresholds.bp_sys?.high || 130}/${thresholds.bp_dia?.high || 85}`} testId="vital-bp" />
-              <VitalCard label="Temperature" value={latest?.temp} unit="°C" status={s.temp} Icon={Thermometer} range={range("temp")} testId="vital-temp" />
-              <VitalCard label="Steps" value={latest?.steps} unit="today" status="normal" Icon={Footprints} testId="vital-steps" />
-              <VitalCard label="Sleep" value={latest?.sleep_hours} unit="hrs" status="normal" Icon={Moon} testId="vital-sleep" />
+              <VitalCard label="Heart rate" value={live?.hr} unit="bpm" status={s.hr} Icon={HeartPulse} range={range("hr")} testId="vital-hr" />
+              <VitalCard label="SpO₂" value={live?.spo2} unit="%" status={s.spo2} Icon={Droplets} range={range("spo2")} testId="vital-spo2" />
+              <VitalCard label="Blood pressure" value={live?.bp_sys && live?.bp_dia ? `${Math.round(live.bp_sys)}/${Math.round(live.bp_dia)}` : "—"} unit="mmHg" status={s.bp_sys === "critical" || s.bp_dia === "critical" ? "critical" : (s.bp_sys === "warning" || s.bp_dia === "warning" ? "warning" : s.bp_sys || s.bp_dia || "unknown")} Icon={Gauge} range={`${thresholds.bp_sys?.low || 90}/${thresholds.bp_dia?.low || 60}–${thresholds.bp_sys?.high || 130}/${thresholds.bp_dia?.high || 85}`} testId="vital-bp" />
+              <VitalCard label="Temperature" value={live?.temp} unit="°C" status={s.temp} Icon={Thermometer} range={range("temp")} testId="vital-temp" />
+              <VitalCard label="Steps" value={live?.steps} unit="today" status="normal" Icon={Footprints} testId="vital-steps" />
+              <VitalCard label="Sleep" value={live?.sleep_hours} unit="hrs" status="normal" Icon={Moon} testId="vital-sleep" />
               {cat === "aged" && (
-                <VitalCard label="Blood sugar" value={latest?.sugar} unit="mg/dL" status={s.sugar} Icon={Droplets} range={range("sugar")} testId="vital-sugar" />
+                <VitalCard label="Blood sugar" value={live?.sugar} unit="mg/dL" status={s.sugar} Icon={Droplets} range={range("sugar")} testId="vital-sugar" />
               )}
             </div>
 
-            {!latest && (
+            {!live && (
               <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
-                No readings yet. Tap "Simulate reading" to populate demo data from the ring feed.
+                No readings yet. Tap "Pair ring" to stream live data, or "Simulate reading" for demo data.
               </div>
             )}
           </TabsContent>
@@ -133,7 +175,7 @@ export default function Dashboard() {
           </TabsContent>
 
           <TabsContent value="category" className="mt-6">
-            {CategoryDash ? <CategoryDash latest={latest} onChanged={load} /> : (
+            {CategoryDash ? <CategoryDash latest={live} onChanged={load} /> : (
               <div className="rounded-2xl border border-slate-200 bg-white p-8 text-slate-500">Select a category first.</div>
             )}
           </TabsContent>

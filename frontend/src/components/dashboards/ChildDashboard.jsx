@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { api } from "@/api";
 import { cn } from "@/lib/utils";
 import LocationPicker from "@/components/LocationPicker";
+import GoogleMap from "@/components/GoogleMap";
 
 function OpenInMapsBtn({ point, label = "Open in Maps" }) {
   if (!point?.lat) return null;
@@ -286,23 +287,11 @@ export default function ChildDashboard({ latest, onChanged }) {
           </div>
         </div>
         {lastGps ? (
-          <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div className="text-sm text-slate-800 font-mono">
-              {lastGps.lat.toFixed(5)}, {lastGps.lng.toFixed(5)}
-            </div>
+          <div className="mt-4 space-y-3">
+            <GoogleMap lat={lastGps.lat} lng={lastGps.lng} height={280} label="Last known location" testId="child-lastloc-map" />
             {latest?.created_at && (
-              <div className="text-xs text-slate-500 mt-1">Reported {new Date(latest.created_at).toLocaleString()}</div>
+              <div className="text-xs text-slate-500">Reported {new Date(latest.created_at).toLocaleString()}</div>
             )}
-            <div className="mt-3">
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${lastGps.lat},${lastGps.lng}`}
-                target="_blank" rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 text-white px-4 py-2 text-sm font-semibold hover:bg-blue-700"
-                data-testid="child-lastloc-open"
-              >
-                <ExternalLink className="h-4 w-4" /> Open in Google Maps
-              </a>
-            </div>
           </div>
         ) : (
           <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-500 text-center">

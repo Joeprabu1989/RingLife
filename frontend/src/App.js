@@ -2,6 +2,7 @@ import React from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, Outlet } from "react-router-dom";
 import "@/App.css";
 import { AuthProvider, useAuth } from "@/auth";
+import { BluetoothProvider } from "@/contexts/BluetoothContext";
 import { Toaster } from "@/components/ui/sonner";
 
 import Landing from "@/pages/Landing";
@@ -104,9 +105,11 @@ export default function App() {
     <div className="App">
       <BrowserRouter>
         <AuthProvider>
-          <AppRouter />
-          <InstallPrompt />
-          <Toaster position="top-right" richColors />
+          <BluetoothProvider>
+            <AppRouter />
+            <InstallPrompt />
+            <Toaster position="top-right" richColors />
+          </BluetoothProvider>
         </AuthProvider>
       </BrowserRouter>
     </div>
