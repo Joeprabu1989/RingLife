@@ -10,8 +10,10 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("ringlife_token");
-  if (token) {
-    config.headers = config.headers || {};
+  config.headers = config.headers || {};
+  // Do NOT overwrite an Authorization header the caller already set
+  // (the /admin console passes its own admin token per-request).
+  if (token && !config.headers.Authorization && !config.headers.authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
