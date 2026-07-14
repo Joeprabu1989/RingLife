@@ -35,7 +35,12 @@ api.interceptors.response.use(
       }
     }
     if (err?.response?.status === 401) {
-      localStorage.removeItem("ringlife_token");
+      // Only clear the user token if this was a user-auth call — otherwise an
+      // admin/panic 401 could wipe the user's session in a parallel tab.
+      const url = err.config?.url || "";
+      if (url.startsWith("/auth/") || url === "/auth/me") {
+        localStorage.removeItem("ringlife_token");
+      }
     }
     return Promise.reject(err);
   }
