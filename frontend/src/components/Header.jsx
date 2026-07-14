@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, ChevronDown, LogOut, User, CreditCard, FileText, Users } from "lucide-react";
+import { Activity, Bell, ChevronDown, LogOut, User, CreditCard, FileText, Users, Radio } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -57,6 +57,9 @@ export default function Header({ compact = false }) {
                 <DropdownMenuLabel className="text-xs text-slate-500 uppercase tracking-wider">
                   Account
                 </DropdownMenuLabel>
+                <DropdownMenuItem onClick={() => navigate("/pair-ring")} data-testid="menu-pair-ring">
+                  <Radio className="mr-2 h-4 w-4" /> Pair ring
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => navigate("/account")} data-testid="menu-account">
                   <User className="mr-2 h-4 w-4" /> Account
                 </DropdownMenuItem>
