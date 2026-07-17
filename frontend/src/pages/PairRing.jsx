@@ -7,7 +7,7 @@ import { useBluetooth } from "@/contexts/BluetoothContext";
 
 export default function PairRing() {
   const navigate = useNavigate();
-  const { supported, connecting, connected, device, last, pkts, lastTsMs, phoneGps, connect, disconnect } = useBluetooth();
+  const { supported, connecting, connected, device, last, pkts, lastTsMs, phoneGps, connect, disconnect, triggerFallAlarm } = useBluetooth();
   const [secsAgo, setSecsAgo] = useState(0);
 
   useEffect(() => {
@@ -107,6 +107,15 @@ export default function PairRing() {
 
         <div className="mt-6 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
           <b>How it works:</b> the ring advertises as <span className="font-mono">RL-XXXXXX</span>. Chrome pops a device picker; pick your ring, then head to the dashboard — the app keeps the BLE session alive across pages. Closing the tab or backgrounding the browser will stop the sync.
+        </div>
+
+        <div className="mt-4 flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 p-4">
+          <div className="text-sm text-red-900">
+            <b>Test the fall alarm.</b> Triggers the siren + auto-panic countdown so you can rehearse the emergency flow without dropping the ring.
+          </div>
+          <Button variant="outline" onClick={triggerFallAlarm} className="h-10 rounded-xl border-red-300 text-red-700 hover:bg-red-100 font-semibold" data-testid="pair-test-fall-btn">
+            Test fall alarm
+          </Button>
         </div>
       </div>
     </div>

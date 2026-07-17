@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api";
+import FallAlarm from "@/components/FallAlarm";
 
 /** RingLife BLE UUIDs (must match firmware). */
 const RL_SERVICE = "19b10000-e8f2-537e-4f6c-d104768a1214";
@@ -16,6 +17,10 @@ const RULES = {
 const COOLDOWN_MS = 30_000;
 /** Motion magnitude (g) considered a fall impact when combined with firmware fall bit. */
 const FALL_IMPACT_G = 2.5;
+
+/** localStorage key for the daily step baseline (raw stepCount at local midnight). */
+const STEP_BASELINE_KEY = "rl_step_baseline_v1";
+const todayKey = () => new Date().toISOString().slice(0, 10); // YYYY-MM-DD in local tz
 
 function parsePayload(str) {
   const out = {};
@@ -40,6 +45,21 @@ function toVitalsPayload(p, phoneGps) {
   };
 }
 
+/** Given raw cumulative-since-boot step count, return steps for today.
+ *  Uses a per-day baseline in localStorage so at 00:00 local time it resets. */
+function computeTodaySteps(rawSteps) {
+  if (typeof rawSteps !== "number" || rawSteps < 0) return 0;
+  let baseline;
+  try { baseline = JSON.parse(localStorage.getItem(STEP_BASELINE_KEY) || "null"); } catch { baseline = null; }
+  const today = todayKey();
+  // New day, or firmware reboot (rawSteps < old baseline), or first-ever run
+  if (!baseline || baseline.day !== today || rawSteps < baseline.raw) {
+    baseline = { day: today, raw: rawSteps };
+    try { localStorage.setItem(STEP_BASELINE_KEY, JSON.stringify(baseline)); } catch {}
+  }
+  return Math.max(0, rawSteps - baseline.raw);
+}
+
 const BluetoothCtx = createContext(null);
 export const useBluetooth = () => useContext(BluetoothCtx);
 
@@ -48,15 +68,16 @@ export function BluetoothProvider({ children }) {
   const [device, setDevice] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [connected, setConnected] = useState(false);
-  const [last, setLast] = useState(null);      // latest parsed packet from ring
+  const [last, setLast] = useState(null);      // latest parsed packet from ring (steps already rewritten to today's)
   const [pkts, setPkts] = useState(0);
   const [lastTsMs, setLastTsMs] = useState(0);
   const [phoneGps, setPhoneGps] = useState(null);
+  const [fallOpen, setFallOpen] = useState(false);
 
   const charRef = useRef(null);
   const deviceRef = useRef(null);
   const cooldownRef = useRef({});           // { metric: lastToastTs }
-  const fallRef = useRef({ lastTs: 0 });    // fall toast cooldown
+  const fallRef = useRef({ lastTs: 0 });    // fall re-arm cooldown
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.bluetooth) setSupported(false);
@@ -97,14 +118,15 @@ export function BluetoothProvider({ children }) {
       else toast.warning(msg, { duration: 5000 });
     }
 
-    // Fall detection — trust firmware `fall=1`; also flag if impact magnitude very high
+    // Fall detection — trust firmware `fall=1`; also flag if impact magnitude very high.
+    // Trigger the full-screen alarm modal (siren + vibration + 10s auto-panic).
     const mag = Number.isFinite(p.motion) ? Math.abs(p.motion) : null;
     const fallByFirmware = p.fall === 1;
     const fallByMotion = mag != null && mag >= FALL_IMPACT_G;
     if (fallByFirmware || fallByMotion) {
       if (now - fallRef.current.lastTs > COOLDOWN_MS) {
         fallRef.current.lastTs = now;
-        toast.error("FALL DETECTED — dispatching emergency contacts", { duration: 8000 });
+        setFallOpen(true);
       }
     }
   }, []);
@@ -120,12 +142,15 @@ export function BluetoothProvider({ children }) {
     const raw = dec.decode(event.target.value);
     if (!raw || raw.startsWith("starting")) return;
     const parsed = parsePayload(raw);
+    // Rewrite `steps` to "today's steps" using local-midnight baseline
+    if (typeof parsed.steps === "number") {
+      parsed.steps_raw = parsed.steps;
+      parsed.steps = computeTodaySteps(parsed.steps);
+    }
     setLast(parsed);
     setLastTsMs(Date.now());
     setPkts((n) => n + 1);
-    // Business rule checks on client (immediate UX)
     runAlertChecks(parsed);
-    // Fire & forget to backend (also runs its own alert engine)
     try {
       await api.post("/vitals/ingest", toVitalsPayload(parsed, phoneGps));
     } catch { /* ignore */ }
@@ -170,7 +195,14 @@ export function BluetoothProvider({ children }) {
   const value = useMemo(() => ({
     supported, connecting, connected, device, last, pkts, lastTsMs, phoneGps,
     connect, disconnect,
-  }), [supported, connecting, connected, device, last, pkts, lastTsMs, phoneGps, connect, disconnect]);
+    fallOpen, dismissFall: () => setFallOpen(false),
+    triggerFallAlarm: () => setFallOpen(true),  // for manual testing / demo
+  }), [supported, connecting, connected, device, last, pkts, lastTsMs, phoneGps, connect, disconnect, fallOpen]);
 
-  return <BluetoothCtx.Provider value={value}>{children}</BluetoothCtx.Provider>;
+  return (
+    <BluetoothCtx.Provider value={value}>
+      {children}
+      <FallAlarm open={fallOpen} onDismiss={() => setFallOpen(false)} />
+    </BluetoothCtx.Provider>
+  );
 }
