@@ -1,13 +1,26 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Battery, BluetoothConnected, BluetoothOff, HeartPulse, Loader2, Radio, RefreshCw, Smartphone, Thermometer, Unplug, Zap } from "lucide-react";
+import { AlertTriangle, Battery, BluetoothConnected, BluetoothOff, HeartPulse, Loader2, Radio, RefreshCw, Smartphone, Thermometer, Unplug, Zap } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { useBluetooth } from "@/contexts/BluetoothContext";
 
 export default function PairRing() {
   const navigate = useNavigate();
-  const { supported, connecting, connected, device, last, pkts, lastTsMs, phoneGps, connect, disconnect, triggerFallAlarm } = useBluetooth();
+  const {
+    supported,
+    connecting,
+    connected,
+    device,
+    last,
+    pkts,
+    lastTsMs,
+    phoneGps,
+    streamStale,
+    connect,
+    disconnect,
+    triggerFallAlarm,
+  } = useBluetooth();
   const [secsAgo, setSecsAgo] = useState(0);
 
   useEffect(() => {
@@ -28,7 +41,7 @@ export default function PairRing() {
               Pair your ring
             </h1>
             <p className="mt-2 text-slate-600">
-              Connect the RingLife prototype (name starts with <span className="font-mono font-semibold">RL-</span>) over Bluetooth. Once paired, you can safely go to the dashboard — the connection stays alive across the app.
+              Connect the RingLife prototype (name starts with <span className="font-mono font-semibold">RL-</span>) over Bluetooth. Keep the browser in the foreground for the most stable mobile connection.
             </p>
           </div>
           <Button variant="outline" onClick={() => navigate("/dashboard")} className="h-11 rounded-xl border-slate-300" data-testid="pair-back-btn">
@@ -36,7 +49,6 @@ export default function PairRing() {
           </Button>
         </div>
 
-        {/* Mobile / browser support notice */}
         {!supported && (
           <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" data-testid="pair-unsupported">
             <div className="flex items-start gap-2">
@@ -44,16 +56,15 @@ export default function PairRing() {
               <div>
                 <b>Web Bluetooth is not available in this browser.</b>
                 <ul className="mt-2 list-disc pl-5 space-y-1">
-                  <li><b>Android:</b> Open this site in <b>Chrome</b> (works out of the box).</li>
-                  <li><b>iPhone / iPad:</b> Safari does not support Bluetooth. Install the free <b>Bluefy</b> browser from the App Store and open the site there.</li>
-                  <li><b>Desktop:</b> Use <b>Chrome</b> or <b>Edge</b> with a Bluetooth adapter.</li>
+                  <li><b>Android:</b> Open this site in <b>Chrome</b>.</li>
+                  <li><b>iPhone / iPad:</b> Safari does not support Bluetooth. Use <b>Bluefy</b>.</li>
+                  <li><b>Desktop:</b> Use <b>Chrome</b> or <b>Edge</b> with Bluetooth enabled.</li>
                 </ul>
               </div>
             </div>
           </div>
         )}
 
-        {/* Connection card */}
         <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 md:p-8" data-testid="pair-card">
           <div className="flex items-center gap-4">
             <div className={
@@ -84,7 +95,17 @@ export default function PairRing() {
             )}
           </div>
 
-          {/* Live values */}
+          {connected && streamStale && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="pair-stream-stale">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="h-4 w-4 mt-0.5" />
+                <div>
+                  <b>No fresh ring packets.</b> Keep the page open in the foreground, stay close to the ring, and reconnect if this warning stays visible.
+                </div>
+              </div>
+            </div>
+          )}
+
           {last && (
             <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="pair-live">
               <Metric label="Heart rate" value={last.hr > 0 ? last.hr : "—"} unit="bpm" Icon={HeartPulse} />
@@ -98,20 +119,24 @@ export default function PairRing() {
             </div>
           )}
 
-          {phoneGps && (
+          {phoneGps ? (
             <div className="mt-4 text-xs text-slate-500">
               Phone GPS: <span className="font-mono">{phoneGps.lat.toFixed(5)}, {phoneGps.lng.toFixed(5)}</span> (accuracy ±{Math.round(phoneGps.accuracy_m || 0)}m)
             </div>
-          )}
+          ) : connected ? (
+            <div className="mt-4 text-xs text-slate-500">
+              Waiting for phone GPS permission. Location cards use the <b>phone's location</b>, not GPS from the ring itself.
+            </div>
+          ) : null}
         </div>
 
         <div className="mt-6 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-          <b>How it works:</b> the ring advertises as <span className="font-mono">RL-XXXXXX</span>. Chrome pops a device picker; pick your ring, then head to the dashboard — the app keeps the BLE session alive across pages. Closing the tab or backgrounding the browser will stop the sync.
+          <b>Connection tips:</b> use Chrome on Android, keep Bluetooth + Location permission enabled, disable battery optimization for the browser, and avoid locking the screen during testing.
         </div>
 
         <div className="mt-4 flex items-center justify-between rounded-2xl border border-red-200 bg-red-50 p-4">
           <div className="text-sm text-red-900">
-            <b>Test the fall alarm.</b> Triggers the siren + auto-panic countdown so you can rehearse the emergency flow without dropping the ring.
+            <b>Test the fall alarm.</b> Use this only for manual rehearsal — the live firmware alarm now waits for repeated confirmed fall packets before opening.
           </div>
           <Button variant="outline" onClick={triggerFallAlarm} className="h-10 rounded-xl border-red-300 text-red-700 hover:bg-red-100 font-semibold" data-testid="pair-test-fall-btn">
             Test fall alarm
@@ -125,9 +150,9 @@ export default function PairRing() {
 function Metric({ label, value, unit, Icon, tone = "default" }) {
   const cls = {
     default: "bg-slate-50 border-slate-200 text-slate-900",
-    danger:  "bg-red-50 border-red-200 text-red-800",
-    ok:      "bg-emerald-50 border-emerald-200 text-emerald-800",
-    mono:    "bg-slate-50 border-slate-200 text-slate-900 font-mono",
+    danger: "bg-red-50 border-red-200 text-red-800",
+    ok: "bg-emerald-50 border-emerald-200 text-emerald-800",
+    mono: "bg-slate-50 border-slate-200 text-slate-900 font-mono",
   }[tone];
   return (
     <div className={`rounded-xl border p-3 ${cls}`} data-testid={`pair-metric-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`}>

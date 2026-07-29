@@ -4,28 +4,28 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/api";
 import { toast } from "sonner";
 
+const AUTO_DISPATCH_SECONDS = 15;
+
 /** Full-screen FALL alarm.
  *  - Plays a loud siren (Web Audio, works without asset file)
  *  - Vibrates the phone (Android Chrome / Bluefy)
- *  - Auto-fires /api/panic to the backend after 10 s if user doesn't cancel
- *  - Blocks the app until user dismisses ("I'm OK") or timer elapses */
+ *  - Auto-fires /api/panic after a longer confirmation window
+ *  - Lets the user cancel quickly when a false positive happens */
 export default function FallAlarm({ open, onDismiss }) {
   const [muted, setMuted] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(10);
+  const [secondsLeft, setSecondsLeft] = useState(AUTO_DISPATCH_SECONDS);
   const [dispatched, setDispatched] = useState(false);
 
   const audioCtxRef = useRef(null);
-  const oscRefs    = useRef([]);
+  const oscRefs = useRef([]);
   const vibrateTimerRef = useRef(null);
 
-  /* ---- Siren via Web Audio (two-tone woop-woop, alternating) ---- */
   useEffect(() => {
     if (!open || muted) {
       stopSiren();
       return;
     }
     startSiren();
-    // Phone vibration (ignored where unsupported)
     if (navigator.vibrate) {
       navigator.vibrate([400, 200, 400, 200, 400, 200, 400]);
       vibrateTimerRef.current = setInterval(() => navigator.vibrate([400, 200, 400]), 1500);
@@ -44,36 +44,53 @@ export default function FallAlarm({ open, onDismiss }) {
 
       const now = ctx.currentTime;
       const gain = ctx.createGain();
-      gain.gain.value = 0.35;
+      gain.gain.value = 0.28;
       gain.connect(ctx.destination);
 
       const osc = ctx.createOscillator();
       osc.type = "sawtooth";
       osc.connect(gain);
-      // Sweep 700 Hz ↔ 1200 Hz every 0.4 s for 60 seconds
       for (let t = 0; t < 60; t += 0.4) {
         osc.frequency.setValueAtTime(t % 0.8 < 0.4 ? 700 : 1200, now + t);
       }
       osc.start(now);
       osc.stop(now + 60);
       oscRefs.current.push(osc, gain);
-    } catch { /* ignore audio failures */ }
+    } catch {
+      /* ignore audio failures */
+    }
   };
+
   const stopSiren = () => {
-    oscRefs.current.forEach((n) => { try { n.stop && n.stop(); n.disconnect && n.disconnect(); } catch {} });
+    oscRefs.current.forEach((n) => {
+      try {
+        n.stop && n.stop();
+        n.disconnect && n.disconnect();
+      } catch {}
+    });
     oscRefs.current = [];
-    if (vibrateTimerRef.current) { clearInterval(vibrateTimerRef.current); vibrateTimerRef.current = null; }
+    if (vibrateTimerRef.current) {
+      clearInterval(vibrateTimerRef.current);
+      vibrateTimerRef.current = null;
+    }
     if (navigator.vibrate) navigator.vibrate(0);
   };
 
-  /* ---- Countdown → auto-dispatch panic ---- */
   useEffect(() => {
-    if (!open) { setSecondsLeft(10); setDispatched(false); return; }
-    setSecondsLeft(10);
+    if (!open) {
+      setSecondsLeft(AUTO_DISPATCH_SECONDS);
+      setDispatched(false);
+      return;
+    }
+    setSecondsLeft(AUTO_DISPATCH_SECONDS);
     setDispatched(false);
     const t = setInterval(() => {
       setSecondsLeft((s) => {
-        if (s <= 1) { clearInterval(t); firePanic(); return 0; }
+        if (s <= 1) {
+          clearInterval(t);
+          firePanic();
+          return 0;
+        }
         return s - 1;
       });
     }, 1000);
@@ -85,12 +102,16 @@ export default function FallAlarm({ open, onDismiss }) {
     if (dispatched) return;
     setDispatched(true);
     try {
-      let lat, lng;
+      let lat; let lng;
       if (navigator.geolocation) {
         await new Promise((res) => navigator.geolocation.getCurrentPosition(
-          (p) => { lat = p.coords.latitude; lng = p.coords.longitude; res(); },
+          (p) => {
+            lat = p.coords.latitude;
+            lng = p.coords.longitude;
+            res();
+          },
           () => res(),
-          { enableHighAccuracy: true, timeout: 3000 }
+          { enableHighAccuracy: true, timeout: 5000 }
         ));
       }
       await api.post("/panic", { lat, lng, note: "Auto: fall detected by ring" });
@@ -104,10 +125,12 @@ export default function FallAlarm({ open, onDismiss }) {
     stopSiren();
     onDismiss?.();
   };
+
   const iAmOk = () => {
     stopSiren();
     onDismiss?.("cancelled");
   };
+
   const callNow = () => {
     firePanic();
     dismiss();
@@ -118,7 +141,6 @@ export default function FallAlarm({ open, onDismiss }) {
   return (
     <div className="fixed inset-0 z-[100] grid place-items-center bg-red-900/85 backdrop-blur-sm animate-pulse" data-testid="fall-alarm">
       <div className="relative w-full max-w-md mx-4 rounded-3xl bg-white shadow-2xl overflow-hidden ring-4 ring-red-500 animate-in fade-in zoom-in duration-300">
-        {/* Red header */}
         <div className="bg-gradient-to-br from-red-600 to-red-700 text-white p-6 text-center">
           <div className="mx-auto grid place-items-center h-16 w-16 rounded-full bg-white/20 mb-3">
             <AlertTriangle className="h-9 w-9 animate-bounce" />
@@ -132,7 +154,6 @@ export default function FallAlarm({ open, onDismiss }) {
           </p>
         </div>
 
-        {/* Body */}
         <div className="p-6 space-y-3">
           {!dispatched ? (
             <>
@@ -154,11 +175,10 @@ export default function FallAlarm({ open, onDismiss }) {
             data-testid="fall-mute-btn"
           >
             {muted ? <><VolumeX className="h-4 w-4" /> Muted — tap to sound siren</>
-                   : <><Volume2 className="h-4 w-4" /> Mute siren</>}
+              : <><Volume2 className="h-4 w-4" /> Mute siren</>}
           </button>
         </div>
 
-        {/* Close (X) — top right, small */}
         <button onClick={dismiss} className="absolute top-3 right-3 text-white/80 hover:text-white" aria-label="Close" data-testid="fall-close-x">
           <X className="h-5 w-5" />
         </button>
