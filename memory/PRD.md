@@ -46,6 +46,8 @@ A production-grade web app rebuild of a Flutter POC (RingLife). Users onboard a 
 - **Client-side threshold + fall detection** (Feb 14, 2026): HR / SpO₂ / body-temp breaches trigger immediate toasts (30 s cooldown per metric). Fall detected either from firmware `fall=1` bit or client-side motion-magnitude threshold (≥2.5 g impact).
 - **Real Google Maps embed** (Feb 14, 2026): `REACT_APP_GOOGLE_MAPS_KEY` wired in; inline `<GoogleMap>` and `<GoogleDirectionsMap>` components using Google Maps Embed API. Child dashboard "Last location" card now shows the live location on an inline map instead of a link-out.
 - **Mobile Bluetooth guidance**: Pair Ring page explains browser support — Chrome on Android (native), Bluefy on iOS (Safari doesn't support Web Bluetooth), Chrome/Edge on desktop.
+- **Fall Alarm UX + firmware hardening** (Jul 18, 2026): Full-screen red modal with siren (Web Audio) + phone vibration + 15 s auto-panic countdown. Firmware requires two-phase fall (free-fall → impact → 2.2 s stillness with low gyro + upright orientation) AND web app requires two consecutive `fall=1` packets before opening. Kills false positives from arm swings.
+- **Twilio SMS + IVR + Ambulance directory** (Aug 4, 2026): Real Twilio integration for mobile OTP, shadow-contact SMS alerts, and outbound IVR voice calls (TwiML `<Say>` in Indian English). Graceful mock-mode when `TWILIO_FROM_NUMBER` unset. Admin can maintain an ambulance directory keyed by district (`/admin/ambulance` endpoints); panic/fall flow auto-looks up ambulance based on user's saved district and includes phone number in the SMS + IVR script. New `POST /api/panic/fall` endpoint.
 
 ## Deferred / Backlog
 

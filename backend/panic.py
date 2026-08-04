@@ -48,12 +48,33 @@ async def _emit_critical_alert(user_id: str, kind: str, message: str, meta: dict
 
 async def start_panic_session(user_id: str, reason: str, lat: Optional[float], lng: Optional[float],
                               extra: Optional[dict] = None) -> dict:
-    """Create a panic session. Idempotent — if an active session exists, return it."""
+    """Create a panic session. Idempotent — if an active session exists, return it.
+    Dispatches Twilio SMS + IVR voice call to every shadow contact and looks up
+    the ambulance number for the user's district."""
     active = await db.panic_sessions.find_one({"user_id": user_id, "ended_at": None}, {"_id": 0})
     if active:
         return active
 
+    from twilio_client import send_sms, place_ivr_call, maps_link
+    from ambulance import find_ambulance_for_district
+
     now = utcnow()
+
+    # ---- Resolve user context (name, district, ambulance number) ----
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0}) or {}
+    personal = await db.personal_details.find_one({"user_id": user_id}, {"_id": 0}) or {}
+    display_name = user_doc.get("name") or user_id
+    district = personal.get("district") or personal.get("city") or personal.get("state")
+    ambulance = await find_ambulance_for_district(district)
+
+    reason_label = {
+        "manual": "MANUAL PANIC",
+        "auto_bio": "AUTO-PANIC (biometric distress)",
+        "auto_dwell": "AUTO-PANIC (no movement 5+ min)",
+        "auto_deviation": "AUTO-PANIC (off planned route)",
+        "fall": "FALL DETECTED",
+    }.get(reason, "PANIC")
+
     sos = {
         "id": str(uuid.uuid4()),
         "user_id": user_id,
@@ -64,17 +85,55 @@ async def start_panic_session(user_id: str, reason: str, lat: Optional[float], l
         "location_pings": [{"lat": lat, "lng": lng, "at": now.isoformat()}] if lat is not None and lng is not None else [],
         "media_clips": [],
         "shadows_notified": 0,
+        "ambulance": ambulance,
+        "dispatch_log": [],
         "meta": extra or {},
     }
     await db.panic_sessions.insert_one(sos)
 
-    # Notify shadow contacts (mocked SMS/IVR — will use Twilio when keys added)
-    shadows = await db.shadows.find({"user_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(50)
-    logger.warning("PANIC session %s started for %s (reason=%s) — notifying %d shadow(s)",
-                   sos["id"], user_id, reason, len(shadows))
-    await db.panic_sessions.update_one({"id": sos["id"]}, {"$set": {"shadows_notified": len(shadows)}})
+    # ---- Build the message ----
+    gps_link = maps_link(lat, lng)
+    amb_line = f" Ambulance ({ambulance.get('provider') or ambulance.get('district','')}): {ambulance.get('phone')}." if ambulance else ""
+    sms_body = (
+        f"RingLife EMERGENCY — {reason_label}. {display_name} needs help NOW."
+        f"{(' Location: ' + gps_link) if gps_link else ''}"
+        f"{amb_line} — RingLife"
+    )
+    ivr_body = (
+        f"Ring life emergency alert. {display_name} has triggered {reason_label}. "
+        f"Please check on them immediately. "
+        f"{('Location has been sent to your phone by SMS. ') if gps_link else ''}"
+        f"{('Call ambulance ' + str(ambulance.get('phone')) + ' if the person cannot respond. ') if ambulance else ''}"
+    )
 
-    # Also emit a critical alert on the timeline
+    # ---- Dispatch to every shadow contact ----
+    shadows = await db.shadows.find({"user_id": user_id, "is_deleted": {"$ne": True}}, {"_id": 0}).to_list(50)
+    dispatch_log = []
+    for s in shadows:
+        target = (s.get("mobile") or "").strip()
+        if not target:
+            continue
+        sms_result = send_sms(target, sms_body)
+        call_result = place_ivr_call(target, ivr_body, loop=2)
+        dispatch_log.append({
+            "shadow_id": s.get("id"),
+            "shadow_name": s.get("name"),
+            "to": target,
+            "sms": sms_result,
+            "call": call_result,
+        })
+
+    logger.warning("PANIC session %s (reason=%s) — dispatched to %d shadow(s)",
+                   sos["id"], reason, len(dispatch_log))
+
+    await db.panic_sessions.update_one(
+        {"id": sos["id"]},
+        {"$set": {"shadows_notified": len(dispatch_log), "dispatch_log": dispatch_log}},
+    )
+    sos["shadows_notified"] = len(dispatch_log)
+    sos["dispatch_log"] = dispatch_log
+
+    # Timeline alert
     await _emit_critical_alert(
         user_id,
         kind=f"panic_{reason}",
@@ -83,11 +142,16 @@ async def start_panic_session(user_id: str, reason: str, lat: Optional[float], l
             "auto_bio": "AUTO-PANIC — biometric distress detected",
             "auto_dwell": "AUTO-PANIC — no motion for 5+ min",
             "auto_deviation": "AUTO-PANIC — off planned route",
+            "fall": "FALL detected — emergency contacts notified",
         }.get(reason, "PANIC triggered"),
-        meta={"sos_id": sos["id"], "shadows_notified": len(shadows), "lat": lat, "lng": lng},
+        meta={
+            "sos_id": sos["id"],
+            "shadows_notified": len(dispatch_log),
+            "lat": lat, "lng": lng,
+            "ambulance": ambulance,
+        },
     )
 
-    sos["shadows_notified"] = len(shadows)
     return sos
 
 
@@ -103,6 +167,21 @@ async def panic_start(payload: PanicStartIn, user=Depends(current_user)):
     return {
         "sos": sos,
         "dispatch": "MOCKED — Twilio SMS/IVR + 108 hook (will activate once keys are wired)",
+    }
+
+
+@router.post("/fall")
+async def panic_fall(payload: PanicStartIn, user=Depends(current_user)):
+    """Auto-triggered when the ring/app confirms a fall. Same pipeline as
+    manual panic but tagged with reason='fall' so shadows and dashboard see
+    the right message and severity."""
+    extra = {"note": payload.note} if payload.note else {}
+    sos = await start_panic_session(user["user_id"], "fall", payload.lat, payload.lng, extra)
+    sos.pop("_id", None)
+    return {
+        "sos": sos,
+        "dispatched": sos.get("shadows_notified", 0),
+        "ambulance": sos.get("ambulance"),
     }
 
 

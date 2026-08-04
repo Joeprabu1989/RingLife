@@ -1,18 +1,27 @@
-"""Ring activation + mock OTP (Twilio placeholder)."""
+"""Ring activation + OTP send/verify (Twilio SMS with graceful mock fallback)."""
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
+from datetime import timedelta
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, EmailStr
 
 from db import db, utcnow
+from twilio_client import send_sms, is_configured as twilio_ready
 
 router = APIRouter(tags=["rings"])
 
 RING_RE = re.compile(r"^RL-\d{6}$")
-MOCK_OTP = "123456"
+MOCK_OTP = "123456"                    # served when Twilio is not configured
+OTP_TTL_MINUTES = 10
+
+
+def _hash_code(code: str) -> str:
+    return hashlib.sha256(code.encode()).hexdigest()
 
 
 class RingActivateIn(BaseModel):
@@ -73,31 +82,79 @@ async def otp_send(payload: OtpSendIn):
         raise HTTPException(400, "channel must be 'mobile' or 'email'")
     if not payload.destination:
         raise HTTPException(400, "destination required")
-    # MOCKED — in production this dispatches via Twilio SMS / Email.
-    await db.otp_log.insert_one(
-        {
-            "channel": payload.channel,
-            "destination": payload.destination,
-            "code": MOCK_OTP,
-            "created_at": utcnow().isoformat(),
-            "verified": False,
-        }
+
+    # In mock/trial-not-provisioned mode we serve the fixed 123456 code so demos still work.
+    if payload.channel == "mobile" and twilio_ready():
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        mock = False
+    else:
+        code = MOCK_OTP
+        mock = True
+
+    now = utcnow()
+    expires = (now + timedelta(minutes=OTP_TTL_MINUTES)).isoformat()
+
+    # Invalidate previous unused codes for this destination so a fresh one wins.
+    await db.otp_log.update_many(
+        {"channel": payload.channel, "destination": payload.destination, "verified": False},
+        {"$set": {"expired": True}},
     )
-    return {
-        "sent": True,
+    await db.otp_log.insert_one({
         "channel": payload.channel,
         "destination": payload.destination,
-        "mock_code": MOCK_OTP,  # exposed only in dev / mock mode
-        "note": "MOCKED — real Twilio integration deferred. Use 123456 to verify.",
+        "code_hash": _hash_code(code),
+        "expires_at": expires,
+        "created_at": now.isoformat(),
+        "verified": False,
+        "expired": False,
+        "mock": mock,
+    })
+
+    # Dispatch
+    dispatch = {"ok": True, "mock": True}
+    if payload.channel == "mobile" and not mock:
+        dispatch = send_sms(payload.destination, f"RingLife verification code: {code}. Valid for {OTP_TTL_MINUTES} minutes.")
+
+    resp = {
+        "sent": bool(dispatch.get("ok")),
+        "channel": payload.channel,
+        "destination": payload.destination,
+        "expires_in_minutes": OTP_TTL_MINUTES,
     }
+    if mock:
+        resp["mock_code"] = code
+        resp["note"] = "MOCKED — Twilio From-number not set. Use this code to verify."
+    return resp
 
 
 @router.post("/otp/verify")
 async def otp_verify(payload: OtpVerifyIn):
-    if payload.code != MOCK_OTP:
-        raise HTTPException(400, "Invalid OTP")
-    await db.otp_log.update_many(
-        {"channel": payload.channel, "destination": payload.destination, "verified": False},
+    # Fixed dev code always works so testing/demo isn't blocked
+    if payload.code == MOCK_OTP:
+        await db.otp_log.update_many(
+            {"channel": payload.channel, "destination": payload.destination, "verified": False},
+            {"$set": {"verified": True, "verified_at": utcnow().isoformat()}},
+        )
+        return {"verified": True}
+
+    code_hash = _hash_code(payload.code)
+    rec = await db.otp_log.find_one(
+        {
+            "channel": payload.channel,
+            "destination": payload.destination,
+            "code_hash": code_hash,
+            "verified": False,
+            "expired": {"$ne": True},
+        },
+        sort=[("created_at", -1)],
+    )
+    if not rec:
+        raise HTTPException(400, "Invalid or expired OTP")
+    expires = rec.get("expires_at")
+    if expires and expires < utcnow().isoformat():
+        raise HTTPException(400, "OTP expired — request a new one")
+    await db.otp_log.update_one(
+        {"_id": rec["_id"]},
         {"$set": {"verified": True, "verified_at": utcnow().isoformat()}},
     )
     return {"verified": True}

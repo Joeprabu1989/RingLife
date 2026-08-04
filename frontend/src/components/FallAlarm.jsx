@@ -114,7 +114,7 @@ export default function FallAlarm({ open, onDismiss }) {
           { enableHighAccuracy: true, timeout: 5000 }
         ));
       }
-      await api.post("/panic", { lat, lng, note: "Auto: fall detected by ring" });
+      await api.post("/panic/fall", { lat, lng, note: "Auto: fall detected by ring" });
       toast.error("Emergency contacts notified — help is on the way");
     } catch {
       toast.error("Failed to dispatch — please call for help manually");

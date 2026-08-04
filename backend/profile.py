@@ -31,6 +31,7 @@ class PersonalIn(BaseModel):
     address: Optional[str] = None
     pincode: Optional[str] = None
     city: Optional[str] = None
+    district: Optional[str] = None
     state: Optional[str] = None
     country: Optional[str] = "India"
     lat: Optional[float] = None
