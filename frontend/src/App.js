@@ -23,6 +23,7 @@ import Shadows from "@/pages/Shadows";
 import AuthCallback from "@/pages/AuthCallback";
 import AdminRings from "@/pages/AdminRings";
 import PairRing from "@/pages/PairRing";
+import Medicines from "@/pages/Medicines";
 import InstallPrompt from "@/components/InstallPrompt";
 
 const Protected = ({ children }) => {
@@ -90,6 +91,7 @@ function AppRouter() {
         <Route path="/documents" element={<Documents />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/pair-ring" element={<PairRing />} />
+        <Route path="/medicines" element={<Medicines />} />
         <Route path="/account" element={<Account />} />
         <Route path="/subscription" element={<Subscription />} />
         <Route path="/shadows" element={<Shadows />} />

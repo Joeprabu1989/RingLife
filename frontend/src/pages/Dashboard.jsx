@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { HeartPulse, Droplets, Gauge, Thermometer, Footprints, Moon, Zap, Bell, RefreshCcw, Loader2, BluetoothConnected, BluetoothOff, Radio } from "lucide-react";
+import { HeartPulse, Droplets, Gauge, Thermometer, Footprints, Moon, Zap, Bell, RefreshCcw, Loader2, BluetoothConnected, BluetoothOff, Radio, Pill } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import VitalsHistory from "@/components/VitalsHistory";
 import ChildDashboard from "@/components/dashboards/ChildDashboard";
 import WomanDashboard from "@/components/dashboards/WomanDashboard";
 import AgedDashboard from "@/components/dashboards/AgedDashboard";
+import EmergencyMedsPanel from "@/components/EmergencyMedsPanel";
 import { api } from "@/api";
 import { useAuth } from "@/auth";
 import { useBluetooth } from "@/contexts/BluetoothContext";
@@ -107,6 +108,14 @@ export default function Dashboard() {
           <div className="flex gap-2 flex-wrap">
             <Button
               variant="outline"
+              onClick={() => navigate("/medicines")}
+              className="h-12 rounded-xl border-slate-300"
+              data-testid="dashboard-meds-btn"
+            >
+              <Pill className="h-4 w-4 mr-2" /> Medicines
+            </Button>
+            <Button
+              variant="outline"
               onClick={() => navigate("/pair-ring")}
               className={"h-12 rounded-xl border-slate-300 " + (ble.connected ? "text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100" : "")}
               data-testid="dashboard-pair-btn"
@@ -141,6 +150,7 @@ export default function Dashboard() {
           </TabsList>
 
           <TabsContent value="vitals" className="mt-6">
+            <EmergencyMedsPanel />
             {ble.connected && (
               <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 flex items-center gap-3" data-testid="dashboard-live-ribbon">
                 <div className="grid place-items-center h-9 w-9 rounded-xl bg-emerald-100 text-emerald-700 border border-emerald-200">

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Copy, Layers, Loader2, LogOut, Lock, Pencil, Plus, RefreshCw, Search, Shield, Store, Trash2,
-  Users, Zap,
+  Users, Zap, Ambulance,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { api } from "@/api";
 import Logo from "@/components/Logo";
+import AdminAmbulance from "@/components/AdminAmbulance";
 import { useNavigate } from "react-router-dom";
 
 const TOKEN_KEY = "ringlife_admin_token";
@@ -175,6 +176,7 @@ function AdminBody({ token, onLogout }) {
           <TabsList className="rounded-full p-1 bg-slate-100">
             <TabsTrigger value="registry" className="rounded-full px-5 h-9" data-testid="admin-tab-registry">Registry</TabsTrigger>
             <TabsTrigger value="add" className="rounded-full px-5 h-9" data-testid="admin-tab-add">Add rings</TabsTrigger>
+            <TabsTrigger value="ambulance" className="rounded-full px-5 h-9" data-testid="admin-tab-ambulance">Ambulance</TabsTrigger>
           </TabsList>
 
           <TabsContent value="registry" className="mt-6">
@@ -314,6 +316,10 @@ function AdminBody({ token, onLogout }) {
 
           <TabsContent value="add" className="mt-6">
             <AddRings authApi={authApi} onDone={load} />
+          </TabsContent>
+
+          <TabsContent value="ambulance" className="mt-6">
+            <AdminAmbulance authApi={authApi} />
           </TabsContent>
         </Tabs>
       </div>

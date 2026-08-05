@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { FileText, Loader2, Sparkles, Trash2, Upload } from "lucide-react";
+import { FileText, Loader2, Sparkles, Trash2, Upload, Camera } from "lucide-react";
 import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -118,6 +118,25 @@ export default function Documents() {
             Skip for now
           </Button>
         </div>
+
+        <button
+          onClick={() => navigate("/medicines")}
+          className="mt-6 w-full rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-white p-5 hover:from-blue-100 flex items-center gap-4 text-left transition-all"
+          data-testid="documents-scan-med-btn"
+        >
+          <div className="grid place-items-center h-12 w-12 rounded-2xl bg-blue-600 text-white shadow">
+            <Camera className="h-5 w-5" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+              Scan a medicine strip <Sparkles className="h-4 w-4 text-blue-600" />
+            </div>
+            <div className="text-sm text-slate-600 mt-0.5">
+              Point your camera at any strip — AI reads the name & dosage and adds it to your list.
+            </div>
+          </div>
+          <div className="text-blue-700 font-semibold text-sm shrink-0">Open →</div>
+        </button>
 
         <Tabs value={tab} onValueChange={setTab} className="mt-8">
           <TabsList className="rounded-full p-1 bg-slate-100">
