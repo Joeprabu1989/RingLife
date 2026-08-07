@@ -24,6 +24,7 @@ import AuthCallback from "@/pages/AuthCallback";
 import AdminRings from "@/pages/AdminRings";
 import PairRing from "@/pages/PairRing";
 import Medicines from "@/pages/Medicines";
+import BindRing from "@/pages/BindRing";
 import InstallPrompt from "@/components/InstallPrompt";
 
 const Protected = ({ children }) => {
@@ -42,17 +43,20 @@ const OnboardingGate = ({ children }) => {
 
   React.useEffect(() => {
     if (!user) return;
-    // If on dashboard/documents/etc, don't redirect
     const path = loc.pathname;
+    // Allow admin + activate + ring-bind pages to load freely
+    if (path === "/admin" || path === "/activate" || path === "/bind-ring") return;
+
     const nextStep = (() => {
+      if (!user.ring_id) return "/bind-ring";     // must bind a ring first
       if (!user.category) return "/category-select";
       if (!user.plan) return "/plan-select";
       return null;
     })();
-    if (nextStep && !path.startsWith(nextStep)) {
-      // Only auto-redirect from onboarding routes; do not force from arbitrary pages
-      if (["/category-select", "/plan-select"].includes(path) || path === "/dashboard") {
-        if (path !== nextStep) navigate(nextStep, { replace: true });
+    if (nextStep && path !== nextStep) {
+      // Force-redirect from these onboarding-critical pages
+      if (["/category-select", "/plan-select", "/dashboard", "/pair-ring", "/medicines", "/documents"].includes(path)) {
+        navigate(nextStep, { replace: true });
       }
     }
   }, [user, loc.pathname, navigate]);
@@ -92,6 +96,7 @@ function AppRouter() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/pair-ring" element={<PairRing />} />
         <Route path="/medicines" element={<Medicines />} />
+        <Route path="/bind-ring" element={<BindRing />} />
         <Route path="/account" element={<Account />} />
         <Route path="/subscription" element={<Subscription />} />
         <Route path="/shadows" element={<Shadows />} />

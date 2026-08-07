@@ -29,11 +29,15 @@ def is_configured() -> bool:
 
 
 def _client():
-    """Create a Twilio REST client. Prefer API Key auth when available."""
+    """Create a Twilio REST client. Trial accounts must use Account SID + Auth Token;
+    API Key auth is preferred for paid accounts only."""
     from twilio.rest import Client
+    # Auth-token path first — works on trial and paid accounts alike
+    if _ACCOUNT_SID and _AUTH_TOKEN:
+        return Client(_ACCOUNT_SID, _AUTH_TOKEN)
     if _API_KEY_SID and _API_KEY_SEC and _ACCOUNT_SID:
         return Client(_API_KEY_SID, _API_KEY_SEC, _ACCOUNT_SID)
-    return Client(_ACCOUNT_SID, _AUTH_TOKEN)
+    raise RuntimeError("Twilio credentials not configured")
 
 
 def _normalize_number(num: str) -> Optional[str]:
@@ -79,13 +83,15 @@ def place_ivr_call(to: str, message: str, loop: int = 2) -> dict:
     if not to_norm:
         return {"ok": False, "error": "invalid_number"}
 
+    # Trial accounts reject custom voice/language on <Say>. Keep TwiML minimal
+    # so both trial and paid accounts speak the message. Upgrade will just work.
     twiml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         f'<Response>'
         f'  <Pause length="1"/>'
-        f'  <Say voice="alice" language="en-IN" loop="{max(1, min(loop, 5))}">{_xml_escape(message)}</Say>'
+        f'  <Say loop="{max(1, min(loop, 5))}">{_xml_escape(message)}</Say>'
         f'  <Pause length="1"/>'
-        f'  <Say voice="alice" language="en-IN">If you can help, please respond immediately. This message will now end.</Say>'
+        f'  <Say>If you can help, please respond immediately. This message will now end.</Say>'
         f'</Response>'
     )
 

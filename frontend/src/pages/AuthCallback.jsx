@@ -27,8 +27,9 @@ export default function AuthCallback() {
         setUser(data.user);
         window.history.replaceState({}, "", "/dashboard");
         toast.success(`Signed in as ${data.user.name || data.user.email}`);
-        // If new google user, route to onboarding start
-        if (!data.user.category) navigate("/category-select", { replace: true });
+        // Onboarding priority: ring MUST be bound before category/plan/dashboard.
+        if (!data.user.ring_id) navigate("/bind-ring", { replace: true });
+        else if (!data.user.category) navigate("/category-select", { replace: true });
         else navigate("/dashboard", { replace: true });
       } catch (e) {
         toast.error("Could not complete Google sign-in");

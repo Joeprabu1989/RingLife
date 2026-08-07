@@ -238,6 +238,33 @@ async def me(user=Depends(current_user)):
     return user_to_out(user).model_dump()
 
 
+class BindRingIn(BaseModel):
+    ring_id: str
+
+
+@router.post("/bind-ring")
+async def bind_ring(payload: BindRingIn, user=Depends(current_user)):
+    """Attach an unbound ring to the currently-authenticated user (used by Google-auth signups)."""
+    if user.get("ring_id"):
+        raise HTTPException(400, "You already have a ring bound to this account")
+    rid = payload.ring_id.strip().upper()
+    if not re.match(r"^RL-\d{6}$", rid):
+        raise HTTPException(400, "Invalid Ring ID format. Expected RL-NNNNNN.")
+    ring = await db.released_ring_ids.find_one({"ring_id": rid}, {"_id": 0})
+    if not ring:
+        raise HTTPException(404, "Ring ID not found. Contact support.")
+    if ring.get("bound_user_id") and ring["bound_user_id"] != user["user_id"]:
+        raise HTTPException(409, "Ring already bound to another account")
+    now = utcnow().isoformat()
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"ring_id": rid, "updated_at": now}})
+    await db.released_ring_ids.update_one(
+        {"ring_id": rid},
+        {"$set": {"status": "ACTIVE", "bound_user_id": user["user_id"], "activated_at": now}},
+    )
+    updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    return {"bound": True, "user": user_to_out(updated).model_dump()}
+
+
 @router.post("/logout")
 async def logout(response: Response, session_token: Optional[str] = Cookie(default=None)):
     if session_token:

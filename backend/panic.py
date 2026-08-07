@@ -75,6 +75,13 @@ async def start_panic_session(user_id: str, reason: str, lat: Optional[float], l
         "fall": "FALL DETECTED",
     }.get(reason, "PANIC")
 
+    # Generate a per-session share token so bystanders can open the handover URL from the SMS
+    import secrets as _sec
+    share_token = _sec.token_urlsafe(24)
+    import os as _os
+    public_base = (_os.environ.get("APP_PUBLIC_URL") or "").rstrip("/")
+    handover_url = f"{public_base}/api/handover/{{sid}}?t={share_token}" if public_base else ""
+
     sos = {
         "id": str(uuid.uuid4()),
         "user_id": user_id,
@@ -86,18 +93,22 @@ async def start_panic_session(user_id: str, reason: str, lat: Optional[float], l
         "media_clips": [],
         "shadows_notified": 0,
         "ambulance": ambulance,
+        "share_token": share_token,
+        "handover_url": handover_url.format(sid="__id__") if handover_url else None,
         "dispatch_log": [],
         "meta": extra or {},
     }
+    sos["handover_url"] = handover_url.format(sid=sos["id"]) if handover_url else None
     await db.panic_sessions.insert_one(sos)
 
     # ---- Build the message ----
     gps_link = maps_link(lat, lng)
     amb_line = f" Ambulance ({ambulance.get('provider') or ambulance.get('district','')}): {ambulance.get('phone')}." if ambulance else ""
+    handover_line = f" Details: {sos['handover_url']}" if sos.get("handover_url") else ""
     sms_body = (
         f"RingLife EMERGENCY — {reason_label}. {display_name} needs help NOW."
         f"{(' Location: ' + gps_link) if gps_link else ''}"
-        f"{amb_line} — RingLife"
+        f"{amb_line}{handover_line} — RingLife"
     )
     ivr_body = (
         f"Ring life emergency alert. {display_name} has triggered {reason_label}. "

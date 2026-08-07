@@ -151,34 +151,49 @@ async def scan_med(
 
     system = (
         "You are a pharmacist assistant. The user shows you a photograph of a medicine strip, "
-        "blister pack, or bottle label. Extract the drug details and reply STRICTLY as compact JSON "
-        'with keys: name, generic_name, dosage, frequency (leave blank if unclear), '
-        'is_emergency (true only if this is clearly a rescue/emergency drug like nitroglycerin, epinephrine, '
-        'salbutamol inhaler, insulin, aspirin 300mg tablets, ORS, etc), confidence (0-1). '
-        'Example: {"name":"Metformin","generic_name":"Metformin HCl","dosage":"500 mg","frequency":"","is_emergency":false,"confidence":0.92}. '
-        "If the image is unreadable or not a medicine, reply: {\"error\":\"unreadable\"}."
+        "blister pack, or bottle label. Read the printed text carefully (brand name, generic name, "
+        "dosage strength). Reply with ONLY a JSON object, no preamble, no markdown fences, no explanation. "
+        "Schema: {\"name\": string, \"generic_name\": string, \"dosage\": string, "
+        "\"frequency\": string, \"is_emergency\": bool, \"confidence\": number}. "
+        "is_emergency is true ONLY for rescue drugs: nitroglycerin/sorbitrate, salbutamol/asthalin inhaler, "
+        "epinephrine/adrenaline, insulin, aspirin 300mg, ORS, glucagon, atropine, naloxone. "
+        "If the photo is blurred or clearly not a medicine, reply exactly: {\"error\":\"unreadable\"}. "
+        "Do NOT add any text before or after the JSON."
     )
 
-    try:
+    async def _try_model(provider: str, model: str):
         chat = (
             LlmChat(api_key=api_key, session_id=f"medscan-{uuid.uuid4().hex[:8]}", system_message=system)
-            .with_model("anthropic", "claude-sonnet-4-5-20250929")
+            .with_model(provider, model)
         )
         b64 = base64.b64encode(data).decode()
         msg = UserMessage(
-            text="Extract the drug details from this medicine photo. Reply as JSON only.",
+            text="Read the medicine strip in this photo. Return JSON only.",
             image_contents=[ImageContent(base64=b64, mime_type=ctype)],
         )
-        raw = str(await chat.send_message(msg)).strip()
-    except Exception as e:
-        logger.exception("Medicine scan AI failed: %s", e)
-        raise HTTPException(502, f"AI scan failed: {e.__class__.__name__}")
+        return str(await chat.send_message(msg)).strip()
+
+    raw = ""
+    last_err = None
+    # Try Gemini first (strongest OCR for pharma packaging), fall back to Claude.
+    for provider, model in (("gemini", "gemini-2.5-flash"), ("anthropic", "claude-sonnet-4-5-20250929")):
+        try:
+            raw = await _try_model(provider, model)
+            if raw:
+                break
+        except Exception as e:
+            last_err = e
+            logger.warning("Medicine scan %s/%s failed: %s", provider, model, e)
+    if not raw:
+        raise HTTPException(502, f"AI scan failed: {last_err.__class__.__name__ if last_err else 'no output'}")
 
     parsed = _extract_json(raw) or {}
     if parsed.get("error") or not parsed.get("name"):
+        # Return the AI's own words so the user sees what it saw
+        preview = raw.replace("\n", " ")[:220]
         raise HTTPException(
             422,
-            f"Could not read the medicine — try a clearer photo. AI said: {raw[:180]}",
+            f"Couldn't read the medicine — try a clearer photo (fill the frame, avoid glare). AI: {preview}",
         )
 
     now = utcnow().isoformat()

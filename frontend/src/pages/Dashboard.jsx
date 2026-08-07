@@ -56,20 +56,23 @@ export default function Dashboard() {
     }
   };
 
-  // Merge live BLE reading with backend latest — BLE values (when present) win for instant display
+  // Merge live BLE reading with backend latest.
+  // When BLE is connected we ONLY show BLE values — never fall back to stale
+  // simulated/backend readings, so a poor finger contact reads "—" not a wrong number.
   const live = ble.connected && ble.last ? {
-    hr: ble.last.hr > 0 ? ble.last.hr : latest?.hr,
-    spo2: ble.last.spo2 > 0 ? ble.last.spo2 : latest?.spo2,
-    temp: ble.last.temp > 20 ? ble.last.temp : latest?.temp,
-    steps: ble.last.steps ?? latest?.steps,
-    bp_sys: latest?.bp_sys,
-    bp_dia: latest?.bp_dia,
-    sleep_hours: latest?.sleep_hours,
-    sugar: latest?.sugar,
-    fall_detected: ble.last.fall === 1 || latest?.fall_detected,
-    gps: ble.phoneGps || latest?.gps,
-    created_at: latest?.created_at,
-    status: latest?.status || {},
+    hr: ble.last.hr > 0 ? ble.last.hr : null,
+    spo2: ble.last.spo2 > 0 ? ble.last.spo2 : null,
+    temp: ble.last.temp > 20 ? ble.last.temp : null,
+    steps: ble.last.steps ?? 0,
+    bp_sys: null,
+    bp_dia: null,
+    sleep_hours: null,
+    sugar: null,
+    fall_detected: ble.last.fall === 1,
+    gps: ble.phoneGps || null,
+    finger: ble.last.finger,
+    created_at: ble.lastTsMs ? new Date(ble.lastTsMs).toISOString() : null,
+    status: {},
   } : latest;
 
   const s = live?.status || {};
