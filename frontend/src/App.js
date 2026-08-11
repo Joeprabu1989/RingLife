@@ -25,6 +25,8 @@ import AdminRings from "@/pages/AdminRings";
 import PairRing from "@/pages/PairRing";
 import Medicines from "@/pages/Medicines";
 import BindRing from "@/pages/BindRing";
+import ShadowInvite from "@/pages/ShadowInvite";
+import ShadowView from "@/pages/ShadowView";
 import InstallPrompt from "@/components/InstallPrompt";
 
 const Protected = ({ children }) => {
@@ -78,6 +80,8 @@ function AppRouter() {
       <Route path="/create-account" element={<CreateAccount />} />
       <Route path="/login" element={<Login />} />
       <Route path="/forgot" element={<Forgot />} />
+      <Route path="/shadow-invite" element={<ShadowInvite />} />
+      <Route path="/shadow-view" element={<ShadowView />} />
 
       <Route
         element={

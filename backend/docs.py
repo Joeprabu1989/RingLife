@@ -219,8 +219,20 @@ async def add_shadow(payload: ShadowIn, user=Depends(current_user)):
         }
     )
     await db.shadows.insert_one(doc)
+
+    # Fire the read-only-view invite SMS (Twilio LIVE when From-number is set)
+    invite_result = {"ok": False, "skipped": True}
+    if doc.get("mobile"):
+        try:
+            from shadow_view import send_shadow_invite
+            invite_result = await send_shadow_invite(doc, user)
+        except Exception as e:
+            logger.warning("shadow invite send failed: %s", e)
+            invite_result = {"ok": False, "error": str(e)}
+
     doc.pop("_id", None)
-    return doc
+    fresh = await db.shadows.find_one({"id": doc["id"]}, {"_id": 0})
+    return {"shadow": fresh, "invite": invite_result}
 
 
 @router.delete("/shadows/{shadow_id}")

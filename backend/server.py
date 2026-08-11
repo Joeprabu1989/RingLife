@@ -25,6 +25,7 @@ from admin import router as admin_router  # noqa: E402
 from ambulance import router as ambulance_router  # noqa: E402
 from meds import router as meds_router  # noqa: E402
 from handover import router as handover_router  # noqa: E402
+from shadow_view import router as shadow_view_router  # noqa: E402
 from storage_client import init_storage  # noqa: E402
 from seed import seed  # noqa: E402
 
@@ -59,6 +60,7 @@ api_router.include_router(admin_router)
 api_router.include_router(ambulance_router)
 api_router.include_router(meds_router)
 api_router.include_router(handover_router)
+api_router.include_router(shadow_view_router)
 
 app.include_router(api_router)
 

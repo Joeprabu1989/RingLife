@@ -4,7 +4,7 @@ import Header from "@/components/Header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Copy, Loader2, Trash2, Users } from "lucide-react";
+import { Copy, Eye, Link, Loader2, Send, Trash2, Users } from "lucide-react";
 import { api } from "@/api";
 
 export default function Shadows() {
@@ -25,15 +25,25 @@ export default function Shadows() {
     e.preventDefault();
     setBusy(true);
     try {
-      await api.post("/shadows", form);
+      const { data } = await api.post("/shadows", form);
       setForm({ name: "", relation: "", mobile: "", email: "", is_primary: false });
-      toast.success("Shadow contact added");
+      if (data?.invite?.ok) toast.success("Shadow added — invite SMS sent");
+      else if (data?.invite?.mock) toast.success("Shadow added (SMS mocked — Twilio not configured)");
+      else if (data?.invite?.error?.includes?.("verified recipient")) toast.warning("Shadow added, but Twilio trial blocked the SMS — verify this number in Twilio Console");
+      else toast.success("Shadow contact added");
       load();
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Failed");
     } finally {
       setBusy(false);
     }
+  };
+
+  const copyInviteLink = (s) => {
+    const base = process.env.REACT_APP_BACKEND_URL || window.location.origin;
+    const url = `${base}/shadow-invite?token=${s.invite_token}`;
+    navigator.clipboard.writeText(url);
+    toast.success("Invite link copied — send it any way you like");
   };
 
   const del = async (id) => {
